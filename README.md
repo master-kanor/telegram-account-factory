@@ -34,7 +34,8 @@ Failure paths write to Airtable `Failures` and cancel/refund the HeroSMS activat
 | `render.yaml` | Render blueprint for the registration service |
 | `mocks/upstream.mjs` | Mock HeroSMS, open-teleset and Airtable for E2E tests |
 | `airtable/schema.md` | Airtable table/field definitions |
-| `docs/deployment.md` | Hosting the registration service (Render / Railway / Fly / tunnel) |
+| `docs/deployment.md` | Hosting the registration service (Render / Railway / Zeabur / Fly / tunnel) |
+| `docs/go-live.md` | Step-by-step checklist to switch from mocks to live |
 | `docs/open-connect-mcp.md` | Registering the registration service as an MCP tool in open-connect |
 
 open-teleset is a Telegram account manager; its public API can log in and import sessions, but it has no "create a new Telegram account" endpoint. The companion registration service fills that gap and hands the session to open-teleset.
