@@ -41,6 +41,8 @@ export function createMockState() {
     finishCalls: 0,
     cancelCalls: 0,
     sessions: [],
+    hexSessions: [],
+    addSessionFails: false,
     accounts: [],
     failures: [],
   };
@@ -56,6 +58,7 @@ export function startMockUpstream({ port = 0, state = createMockState() } = {}) 
       const body = await readBody(req);
       Object.assign(state, createMockState());
       if (body.mode) state.mode = body.mode;
+      if (body.addSessionFails) state.addSessionFails = true;
       return json(res, 200, { ok: true, mode: state.mode });
     }
     if (method === 'GET' && path === '/__state') return json(res, 200, state);
@@ -128,8 +131,20 @@ export function startMockUpstream({ port = 0, state = createMockState() } = {}) 
       if (req.headers.authorization !== 'Bearer test-open-teleset-key') {
         return json(res, 401, { detail: 'invalid open-teleset key' });
       }
+      if (state.addSessionFails) {
+        return json(res, 502, { detail: 'Session import failed: Not a valid string' });
+      }
       const body = await readBody(req);
       state.sessions.push(body);
+      return json(res, 200, { success: true, account_id: body.account_id });
+    }
+
+    if (method === 'POST' && path === '/api/accounts/add-hex-session') {
+      if (req.headers.authorization !== 'Bearer test-open-teleset-key') {
+        return json(res, 401, { detail: 'invalid open-teleset key' });
+      }
+      const body = await readBody(req);
+      state.hexSessions.push(body);
       return json(res, 200, { success: true, account_id: body.account_id });
     }
 

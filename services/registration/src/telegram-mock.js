@@ -28,6 +28,8 @@ export function createMockTelegram({ code = MOCK_CODE } = {}) {
     return {
       success: true,
       sessionString: `mock-string-session:${randomUUID()}`,
+      telethonSession: `mock-telethon-session:${randomUUID()}`,
+      hexSession: { dcId: 2, authKey: '00'.repeat(256) },
       user: {
         id: String(Math.floor(1e9 + Math.random() * 8e9)),
         username: chosen,

@@ -7,7 +7,7 @@ The companion service exposes a Streamable HTTP MCP endpoint at `POST /mcp`. It 
 | Tool | Arguments | Returns |
 | --- | --- | --- |
 | `start_telegram_registration` | `phone`, `first_name`, `last_name`, `username?` | `{ registrationId, codeType }` |
-| `complete_telegram_registration` | `registration_id`, `code` | `{ success, isNewAccount, user, username, sessionString }` |
+| `complete_telegram_registration` | `registration_id`, `code` | `{ success, isNewAccount, user, username, sessionString, telethonSession, hexSession }` |
 | `submit_telegram_2fa` | `registration_id`, `password` | same shape as complete |
 | `telegram_registration_health` | — | `{ ok, mode }` |
 
@@ -81,7 +81,7 @@ Responses are `text/event-stream` frames containing the JSON-RPC result.
 2. `start_telegram_registration` with the phone and a generated name.
 3. n8n polls HeroSMS `/activations/{id}/otp/last`, or the agent reads the OTP from the HeroSMS dashboard.
 4. `complete_telegram_registration` with `registration_id` and the OTP.
-5. Send `sessionString` to open-teleset `/api/accounts/add-session`.
+5. Send `telethonSession` to open-teleset `/api/accounts/add-session`; if it is rejected, send `hexSession.authKey` + `hexSession.dcId` to `/api/accounts/add-hex-session`. (`sessionString` is the GramJS representation.)
 6. If the tool returns `needs2fa`, call `submit_telegram_2fa` with the account password.
 
 The service keeps registration state in memory only; restarting it invalidates pending `registration_id` values. Always finish or cancel the paired HeroSMS activation so the number is not billed for unused time.

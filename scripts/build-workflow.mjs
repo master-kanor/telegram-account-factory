@@ -577,10 +577,33 @@ http(
     sendBody: true,
     specifyBody: 'json',
     jsonBody:
-      "={{ JSON.stringify({ account_id: 'account_' + String($('Telegram Complete').first().json.user.id), session_string: $('Telegram Complete').first().json.sessionString, proxy_mode: 'default' }) }}",
+      "={{ JSON.stringify({ account_id: 'account_' + String($('Telegram Complete').first().json.user.id), session_string: $('Telegram Complete').first().json.telethonSession || $('Telegram Complete').first().json.sessionString, proxy_mode: 'default' }) }}",
     options: { timeout: 60000, response: { response: { neverError: false } } },
   },
   [2600, 0],
+  { onError: 'continueErrorOutput', retryOnFail: true, maxTries: 2, waitBetweenTries: 3000 },
+);
+
+http(
+  'Open-Teleset Import (Hex)',
+  {
+    method: 'POST',
+    url: "={{ $('Config').first().json.openTelesetBaseUrl + '/api/accounts/add-hex-session' }}",
+    sendHeaders: true,
+    headerParameters: {
+      parameters: [
+        { name: 'Authorization', value: "=Bearer {{ $env.OPEN_TELESET_API_KEY }}" },
+        { name: 'Content-Type', value: 'application/json' },
+        { name: 'Accept', value: 'application/json' },
+      ],
+    },
+    sendBody: true,
+    specifyBody: 'json',
+    jsonBody:
+      "={{ JSON.stringify({ account_id: 'account_' + String($('Telegram Complete').first().json.user.id), hex_key: $('Telegram Complete').first().json.hexSession.authKey, dc_id: $('Telegram Complete').first().json.hexSession.dcId, proxy_mode: 'default' }) }}",
+    options: { timeout: 60000, response: { response: { neverError: false } } },
+  },
+  [2600, 220],
   { onError: 'continueRegularOutput', retryOnFail: true, maxTries: 2, waitBetweenTries: 3000 },
 );
 
@@ -709,6 +732,8 @@ connect('Registration Success?', 'HeroSMS Finish');
 connect('Registration Success?', 'Build Complete Failure', 1);
 connect('HeroSMS Finish', 'Open-Teleset Import');
 connect('Open-Teleset Import', 'Build Account Record');
+connect('Open-Teleset Import', 'Open-Teleset Import (Hex)', 1);
+connect('Open-Teleset Import (Hex)', 'Build Account Record');
 connect('Build Account Record', 'Airtable Save Account');
 connect('Airtable Save Account', 'Done');
 connect('Build No Offer Failure', 'Airtable Save Failure');

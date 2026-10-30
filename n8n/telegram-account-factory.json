@@ -3,7 +3,7 @@
   "nodes": [
     {
       "parameters": {},
-      "id": "159dbb0b-aa2a-4c89-91cb-2b595b0c8455",
+      "id": "0990909e-4207-434a-a860-07efab1a14a3",
       "name": "Manual Trigger",
       "type": "n8n-nodes-base.manualTrigger",
       "typeVersion": 1,
@@ -23,7 +23,7 @@
           ]
         }
       },
-      "id": "35997402-7bc6-4596-9986-714023a1f72f",
+      "id": "c52141bd-0e7a-42a2-a978-ce4ee9e9c323",
       "name": "Schedule Trigger",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
@@ -36,7 +36,7 @@
       "parameters": {
         "jsCode": "const env = (name, fallback) => {\n  const value = $env[name];\n  return value === undefined || value === null || value === '' ? fallback : value;\n};\n\nconst heroSmsApiKey = env('HEROSMS_API_KEY', '');\nif (!heroSmsApiKey) throw new Error('HEROSMS_API_KEY is required');\n\nconst airtableBaseId = env('AIRTABLE_BASE_ID', '');\nif (!airtableBaseId) throw new Error('AIRTABLE_BASE_ID is required');\n\nreturn [{\n  json: {\n    service: 'tg',\n    maxPrice: Number(env('HEROSMS_MAX_PRICE', '0.5')),\n    maxOtpAttempts: Number(env('MAX_OTP_ATTEMPTS', '36')),\n    otpPollSeconds: Number(env('OTP_POLL_SECONDS', '10')),\n    maxRegistrationsPerRun: Number(env('MAX_REGISTRATIONS_PER_RUN', '1')),\n    heroSmsBaseUrl: String(env('HEROSMS_BASE_URL', 'https://hero-sms.com/api/v1')).replace(/\\/+$/, ''),\n    registrationServiceUrl: String(env('REGISTRATION_SERVICE_URL', 'http://127.0.0.1:8787')).replace(/\\/+$/, ''),\n    openTelesetBaseUrl: String(env('OPEN_TELESET_BASE_URL', 'https://open-teleset.site')).replace(/\\/+$/, ''),\n    airtableBaseUrl: String(env('AIRTABLE_BASE_URL', 'https://api.airtable.com/v0')).replace(/\\/+$/, ''),\n    airtableBaseId,\n    airtableAccountsTable: env('AIRTABLE_ACCOUNTS_TABLE', 'Accounts'),\n    airtableFailuresTable: env('AIRTABLE_FAILURES_TABLE', 'Failures'),\n    runStartedAt: new Date().toISOString()\n  }\n}];"
       },
-      "id": "e8d1b387-61e1-47a0-8c70-95542409a9ea",
+      "id": "2f4a9b97-18f5-44ba-a394-4084daa72917",
       "name": "Config",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -72,7 +72,7 @@
           }
         }
       },
-      "id": "a7dda4c8-227c-4a6f-bb3b-36c1803d2fa4",
+      "id": "fb4fc475-91be-4f4d-ad40-92c996d0d1be",
       "name": "HeroSMS Offers",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -88,7 +88,7 @@
       "parameters": {
         "jsCode": "const config = $('Config').first().json;\nconst payload = $input.first().json || {};\nconst service = payload && payload.data && payload.data[config.service] ? payload.data[config.service] : {};\n\nconst offers = Object.entries(service)\n  .map(([countryId, offer]) => {\n    const price = Number(offer && offer.prices ? (offer.prices.default !== undefined ? offer.prices.default : offer.prices.retail) : NaN);\n    const min = Number(offer && offer.prices ? offer.prices.min : NaN);\n    const total = Number(offer && offer.counts ? offer.counts.total : 0);\n    return { countryId: Number(countryId), price, min, total };\n  })\n  .filter((offer) => Number.isFinite(offer.price) && offer.price > 0 && offer.total > 0 && offer.price <= config.maxPrice)\n  .sort((a, b) => a.price - b.price || b.total - a.total);\n\nif (!offers.length) {\n  const cheapest = Object.entries(service)\n    .map(([countryId, offer]) => ({\n      countryId: Number(countryId),\n      price: Number(offer && offer.prices ? (offer.prices.default !== undefined ? offer.prices.default : offer.prices.retail) : NaN),\n      total: Number(offer && offer.counts ? offer.counts.total : 0)\n    }))\n    .filter((offer) => Number.isFinite(offer.price) && offer.total > 0)\n    .sort((a, b) => a.price - b.price)[0];\n  throw new Error('No Telegram offer at or below ' + config.maxPrice + ' USD' + (cheapest ? '; cheapest available is ' + cheapest.price + ' USD in country ' + cheapest.countryId : ''));\n}\n\nreturn [{ json: { ...config, offer: offers[0] } }];"
       },
-      "id": "e11b1366-e95b-4147-8b4f-9ac488166bc6",
+      "id": "960d60cc-c169-4c4e-9d58-63ff8e577baa",
       "name": "Pick Cheapest Offer",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -132,7 +132,7 @@
           }
         }
       },
-      "id": "8576b3a3-4d21-4a8b-8923-c9e8c3318d45",
+      "id": "2af690dd-56b9-4121-a1d5-0c0509e72cca",
       "name": "HeroSMS Buy",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -146,7 +146,7 @@
       "parameters": {
         "jsCode": "const config = $('Config').first().json;\nconst response = $input.first().json || {};\nconst activation = response && Array.isArray(response.data) ? response.data[0] : null;\nif (!activation) throw new Error('HeroSMS did not return an activation');\n\nconst rawPhone = String(activation.phone || '');\nconst phone = rawPhone.startsWith('+') ? rawPhone : '+' + rawPhone;\n\nreturn [{\n  json: {\n    ...config,\n    activation,\n    phone_e164: phone,\n    attempt: 0,\n    otp: null\n  }\n}];"
       },
-      "id": "c6a987b5-a4c6-4080-83b8-682b8344dd6e",
+      "id": "09cbabc3-fda0-4cda-92af-ba707b8e70f4",
       "name": "Normalize Purchase",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -160,7 +160,7 @@
       "parameters": {
         "jsCode": "const firstNames = [\n  'Aiden', 'Amara', 'Anika', 'Aria', 'Caleb', 'Camille', 'Chloe', 'Daniel', 'Daria', 'Elena',\n  'Elias', 'Emma', 'Ethan', 'Farah', 'Gabriel', 'Hana', 'Harper', 'Iris', 'Isaac', 'Jade',\n  'Jonas', 'Julia', 'Kai', 'Kira', 'Layla', 'Leo', 'Lina', 'Lucas', 'Maya', 'Mila',\n  'Nadia', 'Noah', 'Nora', 'Omar', 'Owen', 'Priya', 'Ravi', 'Rosa', 'Ryan', 'Sara',\n  'Selim', 'Sofia', 'Tariq', 'Theo', 'Uma', 'Victor', 'Willow', 'Yara', 'Zane', 'Zoe'\n];\nconst lastNames = [\n  'Adams', 'Ali', 'Andersen', 'Bakker', 'Bello', 'Bennett', 'Carter', 'Chen', 'Costa', 'Diaz',\n  'Dubois', 'Evans', 'Fischer', 'Garcia', 'Haddad', 'Hansen', 'Ivanov', 'Jensen', 'Kim', 'Kumar',\n  'Larsen', 'Lee', 'Martins', 'Meyer', 'Moreau', 'Nakamura', 'Novak', 'Okafor', 'Patel', 'Rossi',\n  'Sato', 'Silva', 'Singh', 'Sokolov', 'Tanaka', 'Torres', 'Varga', 'Walsh', 'Weber', 'Yilmaz'\n];\n\nconst pick = (list) => list[Math.floor(Math.random() * list.length)];\nconst firstName = pick(firstNames);\nconst lastName = pick(lastNames);\n\nconst base = (firstName + lastName)\n  .toLowerCase()\n  .replace(/[^a-z0-9]/g, '')\n  .slice(0, 18);\nconst suffix = String(Math.floor(1000 + Math.random() * 9000));\nconst username = (base + suffix).slice(0, 32);\nconst candidates = [\n  username,\n  (base.slice(0, 14) + 'tg' + suffix).slice(0, 32),\n  (base.slice(0, 10) + String(Math.floor(10000 + Math.random() * 89999))).slice(0, 32)\n];\n\nreturn [{\n  json: {\n    ...$input.first().json,\n    first_name: firstName,\n    last_name: lastName,\n    username,\n    username_candidates: [...new Set(candidates)]\n  }\n}];"
       },
-      "id": "0b90adb1-238b-45c8-b6b5-873db175553e",
+      "id": "72e3de85-8114-4a2a-a749-4fcb8c2912fd",
       "name": "Generate Identity",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -203,7 +203,7 @@
           }
         }
       },
-      "id": "73bbb3b5-ff58-406b-a643-0dc4bceffdd6",
+      "id": "68b1dd21-8565-4266-8ca1-c0962fb5fe96",
       "name": "Telegram Start",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -217,7 +217,7 @@
       "parameters": {
         "jsCode": "const base = $('Generate Identity').first().json;\nconst started = $input.first().json || {};\nif (!started.registrationId) throw new Error('Registration service did not return a registration_id');\n\nreturn [{\n  json: {\n    ...base,\n    registration_id: started.registrationId,\n    code_type: started.codeType || 'sms',\n    attempt: 0,\n    otp: null\n  }\n}];"
       },
-      "id": "7082f99a-b2a1-4827-9a73-ea413deaf2ef",
+      "id": "bf2af257-1dfc-4e2a-b9a4-972d02efa628",
       "name": "Prepare OTP Loop",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -232,7 +232,7 @@
         "amount": "={{ $json.otpPollSeconds }}",
         "unit": "seconds"
       },
-      "id": "c315c641-b3f3-430c-8b68-ec6d8970bf15",
+      "id": "e7142931-7a08-4d4a-852c-ba305c8d8515",
       "name": "Wait for OTP",
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
@@ -240,7 +240,7 @@
         1060,
         90
       ],
-      "webhookId": "5a49849b-0810-46a0-8f3e-96a32e8330f7"
+      "webhookId": "426b7553-c0ba-4566-b882-3d1760aad91c"
     },
     {
       "parameters": {
@@ -269,7 +269,7 @@
           }
         }
       },
-      "id": "8b2b0e19-41c1-47cb-8af5-4d3d9da0c46b",
+      "id": "8d63ca53-bff1-4b68-bba2-44d1e7a54b58",
       "name": "HeroSMS OTP",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -284,7 +284,7 @@
       "parameters": {
         "jsCode": "const config = $('Config').first().json;\nconst previous = $('Wait for OTP').first().json;\nconst response = $input.first().json || {};\nconst sms = response && response.data ? response.data : null;\nconst otp = sms && sms.smsCode ? String(sms.smsCode) : null;\nconst attempt = Number(previous.attempt || 0) + 1;\nconst timeout = !otp && attempt >= config.maxOtpAttempts;\n\nreturn [{\n  json: {\n    ...previous,\n    otp,\n    otp_text: sms && sms.smsText ? sms.smsText : '',\n    attempt,\n    otp_attempt: attempt,\n    otp_timeout: timeout\n  }\n}];"
       },
-      "id": "2e3d0351-744f-43f7-aa28-92032011a778",
+      "id": "cf808afe-ffd3-4e6f-8e05-6d86acbb1ac4",
       "name": "Check OTP",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -304,7 +304,7 @@
           },
           "conditions": [
             {
-              "id": "baabc038-b104-4390-8abe-f3e4cff810af",
+              "id": "55248161-5a4c-4963-a132-eab4e4187e92",
               "leftValue": "={{ $json.otp }}",
               "rightValue": "",
               "operator": {
@@ -318,7 +318,7 @@
         },
         "options": {}
       },
-      "id": "1aef4a52-96cc-4b6a-8841-23dc3527f06e",
+      "id": "5cdc3cd9-b535-465a-befd-25ccf8176903",
       "name": "OTP Received?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
@@ -338,7 +338,7 @@
           },
           "conditions": [
             {
-              "id": "356db026-c058-4fae-8e1e-b8559417ff8c",
+              "id": "3123085b-6e4f-4582-90cc-199e6bb690b8",
               "leftValue": "={{ $json.otp_attempt }}",
               "rightValue": "={{ $json.maxOtpAttempts }}",
               "operator": {
@@ -351,7 +351,7 @@
         },
         "options": {}
       },
-      "id": "50c9c433-8ce0-467a-8b95-cf3f5b179fe3",
+      "id": "c0e0942e-60d7-428f-801e-d1b7d22ef43e",
       "name": "Attempts Left?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
@@ -394,7 +394,7 @@
           }
         }
       },
-      "id": "d4aeab07-eec8-405e-9a8a-bf16b9bb0310",
+      "id": "eac038fc-f5aa-4844-9ec1-97c6b020a97e",
       "name": "Telegram Complete",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -415,7 +415,7 @@
           },
           "conditions": [
             {
-              "id": "36ab8971-948b-4c77-9e77-ec6797352be0",
+              "id": "6b56b431-6984-4c7e-9792-9f989ebe2be9",
               "leftValue": "={{ $json.success }}",
               "rightValue": true,
               "operator": {
@@ -429,7 +429,7 @@
         },
         "options": {}
       },
-      "id": "e4325899-1684-4049-96b7-69b2f4a47b6c",
+      "id": "bc965321-8d6d-44f6-a3c0-2cf777ccdf17",
       "name": "Registration Success?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
@@ -469,7 +469,7 @@
           }
         }
       },
-      "id": "79f74801-9750-4094-8d94-2954c56df389",
+      "id": "8e3cb6d9-1842-4c0b-a146-22747fc2f3ce",
       "name": "HeroSMS Finish",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -506,7 +506,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ account_id: 'account_' + String($('Telegram Complete').first().json.user.id), session_string: $('Telegram Complete').first().json.sessionString, proxy_mode: 'default' }) }}",
+        "jsonBody": "={{ JSON.stringify({ account_id: 'account_' + String($('Telegram Complete').first().json.user.id), session_string: $('Telegram Complete').first().json.telethonSession || $('Telegram Complete').first().json.sessionString, proxy_mode: 'default' }) }}",
         "options": {
           "timeout": 60000,
           "response": {
@@ -516,13 +516,60 @@
           }
         }
       },
-      "id": "45ce3b3c-d6b1-4800-af2e-f54c6d36fc51",
+      "id": "7df11ba2-8a79-4144-9b03-0cbb7f6753a2",
       "name": "Open-Teleset Import",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [
         2600,
         0
+      ],
+      "onError": "continueErrorOutput",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 3000
+    },
+    {
+      "parameters": {
+        "authentication": "none",
+        "method": "POST",
+        "url": "={{ $('Config').first().json.openTelesetBaseUrl + '/api/accounts/add-hex-session' }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $env.OPEN_TELESET_API_KEY }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            },
+            {
+              "name": "Accept",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ account_id: 'account_' + String($('Telegram Complete').first().json.user.id), hex_key: $('Telegram Complete').first().json.hexSession.authKey, dc_id: $('Telegram Complete').first().json.hexSession.dcId, proxy_mode: 'default' }) }}",
+        "options": {
+          "timeout": 60000,
+          "response": {
+            "response": {
+              "neverError": false
+            }
+          }
+        }
+      },
+      "id": "4583b8a1-cdb9-40a0-a77a-8eefc5a60a3b",
+      "name": "Open-Teleset Import (Hex)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2600,
+        220
       ],
       "onError": "continueRegularOutput",
       "retryOnFail": true,
@@ -533,7 +580,7 @@
       "parameters": {
         "jsCode": "const config = $('Config').first().json;\nconst activation = $('Normalize Purchase').first().json.activation;\nconst identity = $('Generate Identity').first().json;\nconst registration = $('Telegram Complete').first().json;\nconst importResponse = $input.first().json || {};\nconst importFailed = Boolean(importResponse.error) || importResponse.success === false || importResponse.ok === false;\nconst imported = !importFailed;\n\nfunction errorMessage(value) {\n  if (!value) return '';\n  const err = value.error ? value.error : value;\n  const body = err.response && err.response.body ? err.response.body : null;\n  const text = body && (body.detail || body.error) ? (body.detail || body.error) : (err.message || err.description || err.detail);\n  return String(text || JSON.stringify(err)).slice(0, 900);\n}\n\nconst fields = {\n  'Phone': identity.phone_e164,\n  'Telegram ID': String(registration.user && registration.user.id ? registration.user.id : ''),\n  'First Name': (registration.user && registration.user.first_name) || identity.first_name,\n  'Last Name': (registration.user && registration.user.last_name) || identity.last_name,\n  'Username': registration.username ? '@' + registration.username : '',\n  'Status': imported ? 'active' : 'registered_needs_import',\n  'Open-Teleset Imported': imported,\n  'Is New Account': Boolean(registration.isNewAccount),\n  'Session Length': registration.sessionString ? registration.sessionString.length : 0,\n  'Activation ID': activation.id,\n  'Country ID': activation.country,\n  'Cost': activation.price,\n  'Created At': new Date().toISOString(),\n  'Source': 'herosms'\n};\n\nif (!imported) fields['Import Error'] = errorMessage(importResponse);\n\nreturn [{ json: { fields } }];"
       },
-      "id": "002d850c-8d42-4b70-b9b8-6e25d0f94455",
+      "id": "8b37ae5a-534f-4ea6-b7c4-9e2238c4838d",
       "name": "Build Account Record",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -576,7 +623,7 @@
           }
         }
       },
-      "id": "275b007f-4a72-4d8f-bb2c-9d0f53d117c9",
+      "id": "65c95885-ebd2-4756-a1c7-5a6d3e0cdd2d",
       "name": "Airtable Save Account",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -590,7 +637,7 @@
     },
     {
       "parameters": {},
-      "id": "4d20b4e6-7e34-4c0a-82f5-f428e8c53100",
+      "id": "dc7514cd-a2ae-4519-8aa0-004b3fa6bdfd",
       "name": "Done",
       "type": "n8n-nodes-base.noOp",
       "typeVersion": 1,
@@ -621,7 +668,7 @@
           "timeout": 30000
         }
       },
-      "id": "baa09efc-02b1-48fc-ad25-ca626c18a0fa",
+      "id": "6f5a963e-62f8-4d42-98c5-b7c78aada5da",
       "name": "Cancel Activation",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -636,7 +683,7 @@
     },
     {
       "parameters": {},
-      "id": "2e4055df-ff72-4054-b5ab-054cdb477be1",
+      "id": "b2a69de7-b299-4d94-9abf-b1fa15a1e9c4",
       "name": "Activation Cancelled",
       "type": "n8n-nodes-base.noOp",
       "typeVersion": 1,
@@ -649,7 +696,7 @@
       "parameters": {
         "jsCode": "function safeRef(name) {\n  try {\n    return $(name).first().json;\n  } catch (error) {\n    return null;\n  }\n}\n\nfunction errorMessage(value) {\n  if (!value) return 'Unknown error';\n  const err = value.error ? value.error : value;\n  const body = err.response && err.response.body ? err.response.body : null;\n  const text = body && (body.detail || body.error) ? (body.detail || body.error) : (err.message || err.description || err.detail || (typeof err === 'string' ? err : JSON.stringify(err)));\n  return String(text).slice(0, 900);\n}\n\nconst current = $input.first().json || {};\nconst activationWrapper = safeRef('Normalize Purchase');\nconst activation = activationWrapper ? activationWrapper.activation : null;\nconst identity = safeRef('Generate Identity');\nconst stage = 'start_failed';\nconst message = errorMessage(current);\n\nconst fields = {\n  'Stage': stage,\n  'Error': message,\n  'Created At': new Date().toISOString(),\n  'Source': 'herosms'\n};\n\nif (identity && identity.phone_e164) fields['Phone'] = identity.phone_e164;\nif (activation && activation.id !== undefined) fields['Activation ID'] = activation.id;\nif (activation && activation.price !== undefined) fields['Cost'] = activation.price;\n\nreturn [{ json: { fields } }];"
       },
-      "id": "a060fa80-28b8-46e4-a64c-40c21acc9748",
+      "id": "55f7d34f-b740-466e-838f-ad34af05cfb6",
       "name": "Build Start Failure",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -662,7 +709,7 @@
       "parameters": {
         "jsCode": "function safeRef(name) {\n  try {\n    return $(name).first().json;\n  } catch (error) {\n    return null;\n  }\n}\n\nfunction errorMessage(value) {\n  if (!value) return 'Unknown error';\n  const err = value.error ? value.error : value;\n  const body = err.response && err.response.body ? err.response.body : null;\n  const text = body && (body.detail || body.error) ? (body.detail || body.error) : (err.message || err.description || err.detail || (typeof err === 'string' ? err : JSON.stringify(err)));\n  return String(text).slice(0, 900);\n}\n\nconst current = $input.first().json || {};\nconst activationWrapper = safeRef('Normalize Purchase');\nconst activation = activationWrapper ? activationWrapper.activation : null;\nconst identity = safeRef('Generate Identity');\nconst stage = 'otp_timeout';\nconst message = 'No OTP received after ' + $('Config').first().json.maxOtpAttempts + ' attempts';\n\nconst fields = {\n  'Stage': stage,\n  'Error': message,\n  'Created At': new Date().toISOString(),\n  'Source': 'herosms'\n};\n\nif (identity && identity.phone_e164) fields['Phone'] = identity.phone_e164;\nif (activation && activation.id !== undefined) fields['Activation ID'] = activation.id;\nif (activation && activation.price !== undefined) fields['Cost'] = activation.price;\n\nreturn [{ json: { fields } }];"
       },
-      "id": "f5965c2a-befd-4433-a7a2-4be528e2da46",
+      "id": "007f9a02-02cb-4ef7-aaf5-dfe9f0f21a23",
       "name": "Build Timeout Failure",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -675,7 +722,7 @@
       "parameters": {
         "jsCode": "function safeRef(name) {\n  try {\n    return $(name).first().json;\n  } catch (error) {\n    return null;\n  }\n}\n\nfunction errorMessage(value) {\n  if (!value) return 'Unknown error';\n  const err = value.error ? value.error : value;\n  const body = err.response && err.response.body ? err.response.body : null;\n  const text = body && (body.detail || body.error) ? (body.detail || body.error) : (err.message || err.description || err.detail || (typeof err === 'string' ? err : JSON.stringify(err)));\n  return String(text).slice(0, 900);\n}\n\nconst current = $input.first().json || {};\nconst activationWrapper = safeRef('Normalize Purchase');\nconst activation = activationWrapper ? activationWrapper.activation : null;\nconst identity = safeRef('Generate Identity');\nconst stage = current.needs2fa ? '2fa_required' : 'complete_failed';\nconst message = current.needs2fa ? 'Telegram requested a two-factor password; the activation was cancelled' : errorMessage(current);\n\nconst fields = {\n  'Stage': stage,\n  'Error': message,\n  'Created At': new Date().toISOString(),\n  'Source': 'herosms'\n};\n\nif (identity && identity.phone_e164) fields['Phone'] = identity.phone_e164;\nif (activation && activation.id !== undefined) fields['Activation ID'] = activation.id;\nif (activation && activation.price !== undefined) fields['Cost'] = activation.price;\n\nreturn [{ json: { fields } }];"
       },
-      "id": "00c8f81c-6c85-492f-ae92-158e996bcce1",
+      "id": "3a34c21c-d29b-4415-91f1-d39979de6c11",
       "name": "Build Complete Failure",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -688,7 +735,7 @@
       "parameters": {
         "jsCode": "function errorMessage(value) {\n  if (!value) return 'Unknown error';\n  const err = value.error ? value.error : value;\n  const body = err.response && err.response.body ? err.response.body : null;\n  const text = body && (body.detail || body.error) ? (body.detail || body.error) : (err.message || err.description || err.detail || (typeof err === 'string' ? err : JSON.stringify(err)));\n  return String(text).slice(0, 900);\n}\nreturn [{\n  json: {\n    fields: {\n      'Stage': 'buy_failed',\n      'Error': errorMessage($input.first().json),\n      'Created At': new Date().toISOString(),\n      'Source': 'herosms'\n    }\n  }\n}];"
       },
-      "id": "69eefea3-20ff-4966-9e04-a083c33aec07",
+      "id": "38aa2e04-0429-4226-b386-91fc580ba8d5",
       "name": "Build Buy Failure",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -701,7 +748,7 @@
       "parameters": {
         "jsCode": "function errorMessage(value) {\n  if (!value) return 'Unknown error';\n  const err = value.error ? value.error : value;\n  return String(err.message || err.description || err.detail || (typeof err === 'string' ? err : JSON.stringify(err))).slice(0, 900);\n}\nreturn [{\n  json: {\n    fields: {\n      'Stage': 'no_offer',\n      'Error': errorMessage($input.first().json),\n      'Created At': new Date().toISOString(),\n      'Source': 'herosms'\n    }\n  }\n}];"
       },
-      "id": "5894a33b-77a5-43b4-8239-1f6dd46ec16f",
+      "id": "c83bfc94-bbb5-4c7f-83f9-7ac776e494b9",
       "name": "Build No Offer Failure",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -739,7 +786,7 @@
           "timeout": 30000
         }
       },
-      "id": "f463a401-40a6-4251-aa62-ad915f7ec6e3",
+      "id": "5419bb5b-c103-4c5a-bc35-a2e930114aa2",
       "name": "Airtable Save Failure",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -754,7 +801,7 @@
     },
     {
       "parameters": {},
-      "id": "091dac68-2a89-47ee-989b-3ce16efd974f",
+      "id": "7500677e-6787-4dd2-8e0b-bd5546d5b2f5",
       "name": "Failure Logged",
       "type": "n8n-nodes-base.noOp",
       "typeVersion": 1,
@@ -770,7 +817,7 @@
         "height": 380,
         "color": 4
       },
-      "id": "f5dd8fd3-7ac4-4549-a6f4-d4c657a15e8d",
+      "id": "1f2c9ad6-c24d-48b7-a838-ebe9dacefcdc",
       "name": "Setup Notes",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
@@ -786,7 +833,7 @@
         "height": 260,
         "color": 3
       },
-      "id": "bfb15018-a5c3-4d9d-a84d-4a43ab31a4d4",
+      "id": "410f3b29-b9b9-4cc9-b530-39465b9dc641",
       "name": "Failure paths",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
@@ -1059,6 +1106,24 @@
       ]
     },
     "Open-Teleset Import": {
+      "main": [
+        [
+          {
+            "node": "Build Account Record",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Open-Teleset Import (Hex)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Open-Teleset Import (Hex)": {
       "main": [
         [
           {

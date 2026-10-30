@@ -219,7 +219,8 @@ try {
   assert.equal(mock.state.finishCalls, 1, 'should finish the activation');
   assert.equal(mock.state.cancelCalls, 0, 'should not cancel a successful activation');
   assert.equal(mock.state.sessions.length, 1, 'should import one session');
-  assert.match(mock.state.sessions[0].session_string, /^mock-string-session:/);
+  assert.match(mock.state.sessions[0].session_string, /^mock-telethon-session:/);
+  assert.equal(mock.state.hexSessions.length, 0, 'should not need the hex fallback');
   assert.equal(mock.state.accounts.length, 1, 'should write one account');
   assert.equal(mock.state.failures.length, 0, 'should not write failures');
 
@@ -270,6 +271,22 @@ try {
   assert.equal(mock.state.failures.length, 1, 'should write one failure');
   assert.equal(mock.state.failures[0].fields.Stage, 'no_offer');
   console.log('  ok:', mock.state.failures[0].fields.Stage);
+
+  console.log('Scenario 5: add-session rejected -> add-hex-session fallback import');
+  await fetch(`http://127.0.0.1:${mock.port}/__reset`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ mode: 'success', addSessionFails: true }),
+  });
+  await runWorkflow(baseEnv);
+  assert.equal(mock.state.sessions.length, 0, 'add-session should be rejected');
+  assert.equal(mock.state.hexSessions.length, 1, 'should fall back to the hex import');
+  assert.equal(mock.state.hexSessions[0].dc_id, 2);
+  assert.match(mock.state.hexSessions[0].hex_key, /^0{64,}$/);
+  assert.equal(mock.state.accounts.length, 1, 'should still write the account');
+  assert.equal(mock.state.accounts[0].fields.Status, 'active');
+  assert.equal(mock.state.cancelCalls, 0, 'should not cancel after a successful import');
+  console.log('  ok: hex fallback ->', mock.state.accounts[0].fields.Status);
 
   console.log('\nAll workflow scenarios passed.');
 } catch (error) {

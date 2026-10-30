@@ -86,6 +86,9 @@ test('registration start and complete succeeds with the mock code', async (t) =>
   assert.equal(done.status, 200);
   assert.equal(done.body.success, true);
   assert.match(done.body.sessionString, /^mock-string-session:/);
+  assert.match(done.body.telethonSession, /^mock-telethon-session:/);
+  assert.equal(done.body.hexSession.dcId, 2);
+  assert.equal(done.body.hexSession.authKey.length, 512);
   assert.equal(done.body.user.first_name, 'Ada');
   assert.equal(done.body.user.username, 'adalovelace');
 });

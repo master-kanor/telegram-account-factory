@@ -1,6 +1,7 @@
 import { createRequire } from 'node:module';
 import { randomUUID } from 'node:crypto';
 import { ServiceError, telegramErrorCode } from './errors.js';
+import { toHexSession, toTelethonSession } from './session.js';
 
 const require = createRequire(import.meta.url);
 const { TelegramClient, Api } = require('telegram');
@@ -121,9 +122,18 @@ export function createLiveTelegram({ apiId, apiHash }) {
   async function finish(client, state) {
     const usernameResult = await applyUsername(client, state.username, state.candidates);
     const me = await client.getMe();
+    const session = client.session;
+    const connection = {
+      dcId: session.dcId,
+      serverAddress: session.serverAddress,
+      port: session.port,
+      authKey: session.authKey ? session.authKey.getKey() : null,
+    };
     return {
       success: true,
       sessionString: client.session.save(),
+      telethonSession: toTelethonSession(connection),
+      hexSession: toHexSession(connection),
       user: serializeUser(me),
       usernameSet: usernameResult.set,
       username: usernameResult.username || me?.username || null,

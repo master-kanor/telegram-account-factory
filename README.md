@@ -13,7 +13,8 @@ Schedule/Manual
    -> Poll HeroSMS OTP (Wait loop)
    -> Registration service: complete (SignIn or SignUp + username)
    -> HeroSMS finish
-   -> open-teleset /api/accounts/add-session
+   -> open-teleset /api/accounts/add-session (Telethon string session)
+   -> fallback: /api/accounts/add-hex-session (raw auth key + dc id)
    -> Airtable Accounts
 ```
 
@@ -23,8 +24,8 @@ Failure paths write to Airtable `Failures` and cancel/refund the HeroSMS activat
 
 | Path | Purpose |
 | --- | --- |
-| `n8n/telegram-account-factory.cloud.sdk.ts` | **Live n8n Cloud workflow source** (34 nodes, uses `$vars`) |
-| `n8n/telegram-account-factory.json` | Generated self-hosted workflow (33 nodes, uses `$env`) |
+| `n8n/telegram-account-factory.cloud.sdk.ts` | **Live n8n Cloud workflow source** (35 nodes, uses `$vars`) |
+| `n8n/telegram-account-factory.json` | Generated self-hosted workflow (34 nodes, uses `$env`) |
 | `scripts/build-workflow.mjs` | Builds the self-hosted workflow JSON; edit here, not in the UI |
 | `scripts/validate-workflow.mjs` | Structural checks: node types, connections, error outputs, env vars |
 | `scripts/e2e-local.mjs` | Executes the workflow JSON against local mocks |
@@ -43,7 +44,7 @@ open-teleset is a Telegram account manager; its public API can log in and import
 | Resource | Value |
 | --- | --- |
 | n8n instance | `https://hillstreet.app.n8n.cloud` (personal project) |
-| Workflow | `Telegram account factory` — `zKzfWIeYAOtsRb4i`, 34 nodes, **unpublished** |
+| Workflow | `Telegram account factory` — `zKzfWIeYAOtsRb4i`, 35 nodes, **unpublished** |
 | Schedule | Every 6 hours, one activation per run |
 | Airtable base | `Telegram Account Factory` — `appdxEOggTZxLzRC1` |
 | Airtable tables | `Accounts` `tbl43Hk5nO6USkvkb`, `Failures` `tblVMnWQwbhVpJFcu` |
@@ -113,7 +114,8 @@ The service keeps registration state in memory, so run a single instance. `HOST=
 cp .env.example .env   # fill in
 set -a; source .env; set +a
 npm run validate
-npm run n8n:import     # requires a global n8n install
+npx n8n import:workflow --input=n8n/telegram-account-factory.json
+npx n8n start
 ```
 
 `n8n` only sees environment variables of its own process. If your n8n version blocks `$env` in expressions, start it with `N8N_BLOCK_ENV_ACCESS_IN_NODE=false`.
@@ -129,7 +131,7 @@ node scripts/e2e-local.mjs
 cd services/registration && npm test
 ```
 
-`e2e-local.mjs` covers four scenarios: success, OTP timeout/refund, invalid OTP/registration failure, and max price too low/no purchase. The mock registration service accepts only code `12345`.
+`e2e-local.mjs` covers five scenarios: success, OTP timeout/refund, invalid OTP/registration failure, max price too low/no purchase, and add-session rejection falling back to add-hex-session. The mock registration service accepts only code `12345`.
 
 For a first live run, set `HEROSMS_MAX_PRICE` to a low value (e.g. `0.20`) and `MAX_OTP_ATTEMPTS=18`, run the workflow manually in n8n, confirm the Airtable row and the account in open-teleset, then publish the workflow.
 
@@ -145,6 +147,16 @@ For a first live run, set `HEROSMS_MAX_PRICE` to a low value (e.g. `0.20`) and `
 | `2fa_required` | Telegram asked for a 2FA password on an existing account | cancelled/refunded |
 
 Successful accounts are written with `Status=active`; if open-teleset import fails the row is still written as `registered_needs_import` with `Import Error`, so the session is not lost.
+
+### open-teleset session formats
+
+open-teleset's backend is Python, so its `add-session` endpoint expects a Telethon-style string, not GramJS's own layout. The registration service returns three representations of the same login:
+
+- `sessionString` — GramJS string session
+- `telethonSession` — Telethon v1 layout (`dcId + IPv4 + port + authKey`), sent to `add-session`
+- `hexSession` — `{ dcId, authKey }`, sent to `add-hex-session`
+
+If `add-session` rejects the string, the workflow automatically retries through `add-hex-session` and only then writes the Airtable row.
 
 ## open-connect and Composio
 

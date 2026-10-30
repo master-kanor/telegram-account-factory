@@ -55,6 +55,15 @@ fly scale count 1
 
 Add `internal_port = 8080` to `fly.toml` if `fly launch` guessed a different port.
 
+## Zeabur
+
+1. **Create Project → Git → select `master-kanor/telegram-account-factory`**.
+2. Add a service from the repo root; Zeabur detects `services/registration/Dockerfile` only if the service root is set. Set the service root directory to `services/registration` (or point the build to that Dockerfile).
+3. Add the environment variables above; Zeabur injects `PORT`.
+4. **Networking → Generate Domain**, then use it as `REGISTRATION_SERVICE_URL`.
+
+Keep the service at one replica.
+
 ## Local tunnel (testing only)
 
 ```bash
