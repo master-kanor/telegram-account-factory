@@ -17,6 +17,7 @@ if (!workflow.connections || typeof workflow.connections !== 'object') fail('wor
 const knownTypes = new Set([
   'n8n-nodes-base.manualTrigger',
   'n8n-nodes-base.scheduleTrigger',
+  'n8n-nodes-base.webhook',
   'n8n-nodes-base.code',
   'n8n-nodes-base.httpRequest',
   'n8n-nodes-base.if',
@@ -51,8 +52,10 @@ for (const node of nodes) {
   }
 }
 
-const triggers = nodes.filter((node) => node.type === 'n8n-nodes-base.manualTrigger' || node.type === 'n8n-nodes-base.scheduleTrigger');
-if (!triggers.length) fail('workflow has no manual or schedule trigger');
+const triggers = nodes.filter((node) =>
+  ['n8n-nodes-base.manualTrigger', 'n8n-nodes-base.scheduleTrigger', 'n8n-nodes-base.webhook'].includes(node.type),
+);
+if (!triggers.length) fail('workflow has no manual, schedule or webhook trigger');
 
 const adjacency = new Map();
 for (const [from, spec] of Object.entries(workflow.connections || {})) {

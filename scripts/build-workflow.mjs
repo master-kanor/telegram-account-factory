@@ -70,6 +70,18 @@ function noOp(name, position) {
   });
 }
 
+function webhook(name, parameters, position) {
+  return addNode({
+    parameters,
+    id: id(),
+    name,
+    type: 'n8n-nodes-base.webhook',
+    typeVersion: 2,
+    position,
+    webhookId: id(),
+  });
+}
+
 function sticky(name, content, position, width = 460, height = 320, color = 4) {
   return addNode({
     parameters: { content, width, height, color },
@@ -114,11 +126,25 @@ if (!heroSmsApiKey) throw new Error('HEROSMS_API_KEY is required');
 const airtableBaseId = env('AIRTABLE_BASE_ID', '');
 if (!airtableBaseId) throw new Error('AIRTABLE_BASE_ID is required');
 
+// The Automation Webhook feeds overrides through the token guard; manual and
+// scheduled runs hand Config an empty item.
+const incoming = (() => {
+  try {
+    const item = $input.first();
+    return item && item.json ? item.json : {};
+  } catch (error) {
+    return {};
+  }
+})();
+const hasValue = (value) => value !== undefined && value !== null && value !== '';
+const overridePrice = hasValue(incoming.max_price) ? Number(incoming.max_price) : NaN;
+const overrideAttempts = hasValue(incoming.otp_attempts) ? Number(incoming.otp_attempts) : NaN;
+
 return [{
   json: {
     service: 'tg',
-    maxPrice: Number(env('HEROSMS_MAX_PRICE', '0.5')),
-    maxOtpAttempts: Number(env('MAX_OTP_ATTEMPTS', '36')),
+    maxPrice: Number.isFinite(overridePrice) ? overridePrice : Number(env('HEROSMS_MAX_PRICE', '0.5')),
+    maxOtpAttempts: Number.isFinite(overrideAttempts) ? Math.floor(overrideAttempts) : Number(env('MAX_OTP_ATTEMPTS', '36')),
     otpPollSeconds: Number(env('OTP_POLL_SECONDS', '10')),
     maxRegistrationsPerRun: Number(env('MAX_REGISTRATIONS_PER_RUN', '1')),
     heroSmsBaseUrl: String(env('HEROSMS_BASE_URL', 'https://hero-sms.com/api/v1')).replace(/\\/+$/, ''),
@@ -128,9 +154,57 @@ return [{
     airtableBaseId,
     airtableAccountsTable: env('AIRTABLE_ACCOUNTS_TABLE', 'Accounts'),
     airtableFailuresTable: env('AIRTABLE_FAILURES_TABLE', 'Failures'),
+    triggerSource: incoming.source || 'manual-or-schedule',
+    runId: incoming.run_id || null,
+    requestedBy: incoming.requested_by || null,
     runStartedAt: new Date().toISOString()
   }
 }];
+`;
+
+const tokenGuardCode = `
+const expected = (() => {
+  const fromVars = typeof $vars === 'undefined' || !$vars ? '' : ($vars.AUTOMATION_WEBHOOK_TOKEN || '');
+  const fromEnv = typeof $env === 'undefined' ? '' : ($env.AUTOMATION_WEBHOOK_TOKEN || '');
+  return String(fromVars || fromEnv || '');
+})();
+
+if (!expected) {
+  throw new Error('AUTOMATION_WEBHOOK_TOKEN is not set. Add it to n8n Variables (cloud) or the server environment, then retry.');
+}
+
+const incoming = $input.first().json || {};
+const headers = incoming.headers || {};
+const provided = String(headers['x-automation-token'] || headers['X-Automation-Token'] || '');
+if (!provided || provided !== expected) {
+  throw new Error('Rejected: invalid or missing x-automation-token header. No number was purchased.');
+}
+
+const body = incoming.body || {};
+const hasValue = (value) => value !== undefined && value !== null && value !== '';
+const result = {
+  source: String(body.source || 'n8n-webhook'),
+  run_id: body.run_id ? String(body.run_id) : null,
+  requested_by: body.requested_by ? String(body.requested_by) : null
+};
+
+if (hasValue(body.max_price)) {
+  const maxPrice = Number(body.max_price);
+  if (!Number.isFinite(maxPrice) || maxPrice < 0.02 || maxPrice > 5) {
+    throw new Error('Rejected: max_price must be a number between 0.02 and 5 USD.');
+  }
+  result.max_price = maxPrice;
+}
+
+if (hasValue(body.otp_attempts)) {
+  const otpAttempts = Number(body.otp_attempts);
+  if (!Number.isFinite(otpAttempts) || otpAttempts < 1 || otpAttempts > 120) {
+    throw new Error('Rejected: otp_attempts must be between 1 and 120.');
+  }
+  result.otp_attempts = Math.floor(otpAttempts);
+}
+
+return [{ json: result }];
 `;
 
 const pickOfferCode = `
@@ -400,6 +474,22 @@ const schedule = addNode({
 });
 
 code('Config', configCode, [-700, 90]);
+
+webhook(
+  'Automation Webhook',
+  {
+    httpMethod: 'POST',
+    path: 'telegram-account-factory',
+    responseMode: 'onReceived',
+    authentication: 'none',
+    options: {},
+  },
+  [-1140, 360],
+);
+
+const tokenGuard = code('Automation Token Guard', tokenGuardCode, [-920, 360]);
+connect('Automation Webhook', tokenGuard.name);
+connect(tokenGuard.name, 'Config');
 
 http(
   'HeroSMS Offers',

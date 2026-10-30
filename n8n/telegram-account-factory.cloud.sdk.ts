@@ -25,11 +25,25 @@ if (missing.length) {
   throw new Error('Missing n8n variables: ' + missing.join(', ') + '. Add them in Settings > Variables, then run again.');
 }
 
+// The Automation Webhook feeds overrides through the token guard; manual and
+// scheduled runs hand Config an empty item.
+const incoming = (() => {
+  try {
+    const item = $input.first();
+    return item && item.json ? item.json : {};
+  } catch (error) {
+    return {};
+  }
+})();
+const hasValue = (value) => value !== undefined && value !== null && value !== '';
+const overridePrice = hasValue(incoming.max_price) ? Number(incoming.max_price) : NaN;
+const overrideAttempts = hasValue(incoming.otp_attempts) ? Number(incoming.otp_attempts) : NaN;
+
 return [{
   json: {
     service: 'tg',
-    maxPrice: Number(read('HEROSMS_MAX_PRICE', '0.5')),
-    maxOtpAttempts: Number(read('MAX_OTP_ATTEMPTS', '36')),
+    maxPrice: Number.isFinite(overridePrice) ? overridePrice : Number(read('HEROSMS_MAX_PRICE', '0.5')),
+    maxOtpAttempts: Number.isFinite(overrideAttempts) ? Math.floor(overrideAttempts) : Number(read('MAX_OTP_ATTEMPTS', '36')),
     otpPollSeconds: Number(read('OTP_POLL_SECONDS', '10')),
     heroSmsBaseUrl: trimSlash(read('HEROSMS_BASE_URL', 'https://hero-sms.com/api/v1')),
     registrationServiceUrl: trimSlash(read('REGISTRATION_SERVICE_URL', '')),
@@ -38,9 +52,57 @@ return [{
     airtableBaseId: read('AIRTABLE_BASE_ID', ''),
     airtableAccountsTable: read('AIRTABLE_ACCOUNTS_TABLE', 'Accounts'),
     airtableFailuresTable: read('AIRTABLE_FAILURES_TABLE', 'Failures'),
+    triggerSource: incoming.source || 'manual-or-schedule',
+    runId: incoming.run_id || null,
+    requestedBy: incoming.requested_by || null,
     runStartedAt: new Date().toISOString()
   }
 }];
+`;
+
+const tokenGuardCode = `
+const expected = (() => {
+  const fromVars = typeof $vars === 'undefined' || !$vars ? '' : ($vars.AUTOMATION_WEBHOOK_TOKEN || '');
+  const fromEnv = typeof $env === 'undefined' ? '' : ($env.AUTOMATION_WEBHOOK_TOKEN || '');
+  return String(fromVars || fromEnv || '');
+})();
+
+if (!expected) {
+  throw new Error('AUTOMATION_WEBHOOK_TOKEN is not set. Add it in Settings > Variables, then retry.');
+}
+
+const incoming = $input.first().json || {};
+const headers = incoming.headers || {};
+const provided = String(headers['x-automation-token'] || headers['X-Automation-Token'] || '');
+if (!provided || provided !== expected) {
+  throw new Error('Rejected: invalid or missing x-automation-token header. No number was purchased.');
+}
+
+const body = incoming.body || {};
+const hasValue = (value) => value !== undefined && value !== null && value !== '';
+const result = {
+  source: String(body.source || 'n8n-webhook'),
+  run_id: body.run_id ? String(body.run_id) : null,
+  requested_by: body.requested_by ? String(body.requested_by) : null
+};
+
+if (hasValue(body.max_price)) {
+  const maxPrice = Number(body.max_price);
+  if (!Number.isFinite(maxPrice) || maxPrice < 0.02 || maxPrice > 5) {
+    throw new Error('Rejected: max_price must be a number between 0.02 and 5 USD.');
+  }
+  result.max_price = maxPrice;
+}
+
+if (hasValue(body.otp_attempts)) {
+  const otpAttempts = Number(body.otp_attempts);
+  if (!Number.isFinite(otpAttempts) || otpAttempts < 1 || otpAttempts > 120) {
+    throw new Error('Rejected: otp_attempts must be between 1 and 120.');
+  }
+  result.otp_attempts = Math.floor(otpAttempts);
+}
+
+return [{ json: result }];
 `;
 
 const pickOfferCode = `
@@ -379,6 +441,34 @@ const scheduleTrigger = trigger({
     parameters: { rule: { interval: [{ field: 'hours', hoursInterval: 6 }] } },
   },
   output: [{}],
+});
+
+const webhookTrigger = trigger({
+  type: 'n8n-nodes-base.webhook',
+  version: 2,
+  config: {
+    name: 'Automation Webhook',
+    position: [-1140, 360],
+    parameters: {
+      httpMethod: 'POST',
+      path: 'telegram-account-factory',
+      responseMode: 'onReceived',
+      authentication: 'none',
+      options: {},
+    },
+  },
+  output: [{ headers: { 'x-automation-token': 'shared-secret' }, body: {} }],
+});
+
+const tokenGuard = node({
+  type: 'n8n-nodes-base.code',
+  version: 2,
+  config: {
+    name: 'Automation Token Guard',
+    position: [-920, 360],
+    parameters: { jsCode: tokenGuardCode },
+  },
+  output: [{ source: 'open-teleset', run_id: 'run_example' }],
 });
 
 const configNode = node({
@@ -939,7 +1029,13 @@ Cheapest HeroSMS tg number -> GramJS sign-up -> open-teleset session import -> A
 - OPEN_TELESET_API_KEY
 - AIRTABLE_TOKEN, AIRTABLE_BASE_ID
 - AIRTABLE_ACCOUNTS_TABLE (default Accounts), AIRTABLE_FAILURES_TABLE (default Failures)
+- AUTOMATION_WEBHOOK_TOKEN (must match N8N_AUTOMATION_WEBHOOK_TOKEN in open-teleset)
 - Optional: HEROSMS_MAX_PRICE (0.50), MAX_OTP_ATTEMPTS (36), OTP_POLL_SECONDS (10), HEROSMS_BASE_URL, OPEN_TELESET_BASE_URL
+
+### Triggers
+- Manual Trigger: run from the editor.
+- Schedule Trigger: every 6 hours, one number per run.
+- Automation Webhook: POST /webhook/telegram-account-factory, called by the open-teleset dashboard Automation tab with an x-automation-token header. Publish the workflow before using the production URL.
 
 Telegram ToS: only register numbers you are authorized to use. The schedule fires every 6 hours and buys one number per run.`,
   [manualTrigger, configNode, heroOffers],
@@ -1012,6 +1108,9 @@ export default workflow('telegram-account-factory', 'Telegram account factory (H
       ),
   )
   .add(scheduleTrigger)
+  .to(configNode)
+  .add(webhookTrigger)
+  .to(tokenGuard)
   .to(configNode)
   .group(
     'open-teleset import',

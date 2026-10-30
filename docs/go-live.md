@@ -39,6 +39,7 @@ n8n Cloud → **Settings → Variables**. Use the table in the README. Minimum s
 - `OPEN_TELESET_API_KEY`
 - `AIRTABLE_TOKEN`
 - `AIRTABLE_BASE_ID` = `appdxEOggTZxLzRC1`
+- `AUTOMATION_WEBHOOK_TOKEN` = `openssl rand -hex 32` (only if you want the dashboard button; the same value goes into open-teleset as `N8N_AUTOMATION_WEBHOOK_TOKEN`)
 
 Optional tuning for the first run: `HEROSMS_MAX_PRICE=0.20`, `MAX_OTP_ATTEMPTS=18`, `OTP_POLL_SECONDS=10`.
 
@@ -52,7 +53,16 @@ Optional tuning for the first run: `HEROSMS_MAX_PRICE=0.20`, `MAX_OTP_ATTEMPTS=1
 
 If the run fails, the `Failures` table has the stage and error; the HeroSMS activation is cancelled on start/complete/timeout/2FA failures.
 
-## 5. Publish
+## 5. Dashboard Automation button
+
+The open-teleset dashboard calls the production webhook; the token never reaches the browser.
+
+1. In open-teleset (Zeabur) set `N8N_AUTOMATION_WEBHOOK_URL=https://hillstreet.app.n8n.cloud/webhook/telegram-account-factory` and `N8N_AUTOMATION_WEBHOOK_TOKEN=<AUTOMATION_WEBHOOK_TOKEN>`.
+2. After publishing (step 6), open the dashboard → **⚡ Automation**. The status card should show the webhook host and cooldown, not an "unconfigured" warning.
+3. Press **Run account factory**. One accepted run starts the same flow as a manual execution; the button stays disabled for `AUTOMATION_COOLDOWN_SECONDS` (default 600).
+4. n8n answers immediately (`responseMode: onReceived`), so execution details stay in n8n → Executions. A wrong token fails inside `Automation Token Guard` before `HeroSMS Buy`, so nothing is purchased.
+
+## 6. Publish
 
 Once one manual run succeeds, publish the workflow (toggle **Active**). The schedule fires every 6 hours and buys one number per run.
 

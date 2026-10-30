@@ -3,8 +3,8 @@
 End-to-end n8n automation that buys the cheapest Telegram number from HeroSMS, registers the Telegram account with the received OTP, generates a random name/username, imports the session into open-teleset, and records the result in Airtable.
 
 ```
-Schedule/Manual
-   -> Config (n8n Variables, validated)
+Schedule/Manual/Dashboard webhook
+   -> Config (n8n Variables, validated; webhook can override price/OTP caps)
    -> HeroSMS offers (service=tg)
    -> Pick Cheapest Offer (<= HEROSMS_MAX_PRICE)
    -> Buy activation (1 number)
@@ -24,8 +24,8 @@ Failure paths write to Airtable `Failures` and cancel/refund the HeroSMS activat
 
 | Path | Purpose |
 | --- | --- |
-| `n8n/telegram-account-factory.cloud.sdk.ts` | **Live n8n Cloud workflow source** (35 nodes, uses `$vars`) |
-| `n8n/telegram-account-factory.json` | Generated self-hosted workflow (34 nodes, uses `$env`) |
+| `n8n/telegram-account-factory.cloud.sdk.ts` | **Live n8n Cloud workflow source** (37 nodes, uses `$vars`) |
+| `n8n/telegram-account-factory.json` | Generated self-hosted workflow (36 nodes, uses `$env`) |
 | `scripts/build-workflow.mjs` | Builds the self-hosted workflow JSON; edit here, not in the UI |
 | `scripts/validate-workflow.mjs` | Structural checks: node types, connections, error outputs, env vars |
 | `scripts/e2e-local.mjs` | Executes the workflow JSON against local mocks |
@@ -45,7 +45,8 @@ open-teleset is a Telegram account manager; its public API can log in and import
 | Resource | Value |
 | --- | --- |
 | n8n instance | `https://hillstreet.app.n8n.cloud` (personal project) |
-| Workflow | `Telegram account factory` — `zKzfWIeYAOtsRb4i`, 35 nodes, **unpublished** |
+| Workflow | `Telegram account factory` — `zKzfWIeYAOtsRb4i`, 37 nodes, **unpublished** |
+| Dashboard webhook | `https://hillstreet.app.n8n.cloud/webhook/telegram-account-factory` (after publishing) |
 | Schedule | Every 6 hours, one activation per run |
 | Airtable base | `Telegram Account Factory` — `appdxEOggTZxLzRC1` |
 | Airtable tables | `Accounts` `tbl43Hk5nO6USkvkb`, `Failures` `tblVMnWQwbhVpJFcu` |
@@ -71,6 +72,7 @@ Open **Settings → Variables** in n8n and add:
 | `OPEN_TELESET_API_KEY` | yes | open-teleset bearer token |
 | `AIRTABLE_TOKEN` | yes | `pat…` with `data.records:write` |
 | `AIRTABLE_BASE_ID` | yes | `appdxEOggTZxLzRC1` |
+| `AUTOMATION_WEBHOOK_TOKEN` | for the dashboard button | random 32+ char token; same as open-teleset `N8N_AUTOMATION_WEBHOOK_TOKEN` |
 | `AIRTABLE_ACCOUNTS_TABLE` | no | `Accounts` |
 | `AIRTABLE_FAILURES_TABLE` | no | `Failures` |
 | `HEROSMS_MAX_PRICE` | no | `0.50` |
@@ -121,7 +123,38 @@ npx n8n start
 
 `n8n` only sees environment variables of its own process. If your n8n version blocks `$env` in expressions, start it with `N8N_BLOCK_ENV_ACCESS_IN_NODE=false`.
 
-## 4. Test safely
+## 4. Dashboard Automation button
+
+The open-teleset dashboard has an **⚡ Automation** tab that calls `POST /api/automation/run`. That backend route holds the shared token and forwards `{ source, run_id, max_price?, otp_attempts? }` to:
+
+```
+POST https://hillstreet.app.n8n.cloud/webhook/telegram-account-factory
+X-Automation-Token: <AUTOMATION_WEBHOOK_TOKEN>
+```
+
+The `Automation Token Guard` node runs before `Config`, compares the header, validates the optional overrides, and throws on any mismatch, so an invalid token never reaches a purchase node. Backend settings:
+
+| Setting | Value |
+| --- | --- |
+| `N8N_AUTOMATION_WEBHOOK_URL` | the production webhook URL above |
+| `N8N_AUTOMATION_WEBHOOK_TOKEN` | same value as the n8n `AUTOMATION_WEBHOOK_TOKEN` variable |
+| `AUTOMATION_COOLDOWN_SECONDS` | optional, default `600` |
+
+The production URL only answers after the workflow is published. Test the token guard once published:
+
+```bash
+curl -sS -X POST https://hillstreet.app.n8n.cloud/webhook/telegram-account-factory \
+  -H 'content-type: application/json' \
+  -H "x-automation-token: $AUTOMATION_WEBHOOK_TOKEN" \
+  -d '{"source":"curl","max_price":0.2}'
+# {"message":"Workflow got started."}
+
+curl -sS -o /dev/null -w '%{http_code}\n' -X POST https://hillstreet.app.n8n.cloud/webhook/telegram-account-factory \
+  -H 'content-type: application/json' -H 'x-automation-token: wrong' -d '{}'
+# 200 to the caller (responseMode=onReceived), but the execution fails in the guard and buys nothing
+```
+
+## 5. Test safely
 
 The entire workflow runs offline against mocks:
 
@@ -132,7 +165,7 @@ node scripts/e2e-local.mjs
 cd services/registration && npm test
 ```
 
-`e2e-local.mjs` covers five scenarios: success, OTP timeout/refund, invalid OTP/registration failure, max price too low/no purchase, and add-session rejection falling back to add-hex-session. The mock registration service accepts only code `12345`.
+`e2e-local.mjs` covers seven scenarios: success, OTP timeout/refund, invalid OTP/registration failure, max price too low/no purchase, add-session rejection falling back to add-hex-session, dashboard webhook price override, and webhook token rejection. The mock registration service accepts only code `12345`.
 
 For a first live run, set `HEROSMS_MAX_PRICE` to a low value (e.g. `0.20`) and `MAX_OTP_ATTEMPTS=18`, run the workflow manually in n8n, confirm the Airtable row and the account in open-teleset, then publish the workflow.
 

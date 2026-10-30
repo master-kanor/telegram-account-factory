@@ -102,9 +102,9 @@ async function executeHttp(node, items, env, outputs) {
   return results;
 }
 
-async function runWorkflow(env, { startNode = 'Manual Trigger', maxSteps = 2000 } = {}) {
+async function runWorkflow(env, { startNode = 'Manual Trigger', startItems = [{ json: {} }], maxSteps = 2000 } = {}) {
   const outputs = new Map();
-  const queue = [{ name: startNode, items: [{ json: {} }] }];
+  const queue = [{ name: startNode, items: startItems }];
   let steps = 0;
 
   while (queue.length) {
@@ -287,6 +287,52 @@ try {
   assert.equal(mock.state.accounts[0].fields.Status, 'active');
   assert.equal(mock.state.cancelCalls, 0, 'should not cancel after a successful import');
   console.log('  ok: hex fallback ->', mock.state.accounts[0].fields.Status);
+
+  console.log('Scenario 6: dashboard webhook token guard and price override');
+  await reset('success');
+  await runWorkflow(
+    { ...baseEnv, AUTOMATION_WEBHOOK_TOKEN: 'webhook-secret', HEROSMS_MAX_PRICE: '0.01' },
+    {
+      startNode: 'Automation Webhook',
+      startItems: [{
+        json: {
+          headers: { 'x-automation-token': 'webhook-secret' },
+          body: { source: 'open-teleset', run_id: 'run_test', max_price: 0.2 },
+        },
+      }],
+    },
+  );
+  assert.equal(mock.state.buyCalls, 1, 'webhook override should allow the purchase');
+  assert.equal(mock.state.buyBody.maxPrice, 0.12, 'should buy the cheapest offer under the override');
+  assert.equal(mock.state.accounts.length, 1, 'should complete the run');
+  console.log('  ok: override bought at', mock.state.buyBody.maxPrice);
+
+  console.log('Scenario 7: webhook rejects a bad or missing token without buying');
+  await reset('success');
+  await assert.rejects(
+    runWorkflow(
+      { ...baseEnv, AUTOMATION_WEBHOOK_TOKEN: 'webhook-secret' },
+      {
+        startNode: 'Automation Webhook',
+        startItems: [{ json: { headers: { 'x-automation-token': 'wrong' }, body: {} } }],
+      },
+    ),
+    /invalid or missing x-automation-token/,
+  );
+  assert.equal(mock.state.buyCalls, 0, 'invalid token must not buy');
+
+  await assert.rejects(
+    runWorkflow(
+      { ...baseEnv, AUTOMATION_WEBHOOK_TOKEN: '' },
+      {
+        startNode: 'Automation Webhook',
+        startItems: [{ json: { headers: { 'x-automation-token': '' }, body: {} } }],
+      },
+    ),
+    /AUTOMATION_WEBHOOK_TOKEN is not set/,
+  );
+  assert.equal(mock.state.buyCalls, 0, 'unconfigured token must not buy');
+  console.log('  ok: guard blocks both cases');
 
   console.log('\nAll workflow scenarios passed.');
 } catch (error) {
