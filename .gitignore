@@ -1,0 +1,8 @@
+node_modules/
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+.n8n/
+services/registration/node_modules/

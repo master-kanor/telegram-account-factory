@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: telegram-registration
+    runtime: docker
+    plan: starter
+    region: singapore
+    dockerfilePath: ./services/registration/Dockerfile
+    dockerContext: ./services/registration
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: HOST
+        value: 0.0.0.0
+      - key: TELEGRAM_MODE
+        value: live
+      - key: REGISTRATION_AUTH_TOKEN
+        generateValue: true
+      - key: MCP_AUTH_TOKEN
+        generateValue: true
+      - key: TELEGRAM_API_ID
+        sync: false
+      - key: TELEGRAM_API_HASH
+        sync: false

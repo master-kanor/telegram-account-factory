@@ -1,0 +1,21 @@
+{
+  "name": "telegram-account-factory",
+  "version": "1.0.0",
+  "description": "n8n + GramJS automation: HeroSMS number purchase, Telegram registration, open-teleset import, Airtable logging",
+  "private": true,
+  "scripts": {
+    "build:workflow": "node scripts/build-workflow.mjs",
+    "validate": "node scripts/build-workflow.mjs && node scripts/validate-workflow.mjs",
+    "test:e2e": "node scripts/build-workflow.mjs && node scripts/e2e-local.mjs",
+    "test:service": "npm --prefix services/registration test",
+    "test": "npm run validate && npm run test:e2e && npm run test:service"
+  },
+  "keywords": [
+    "n8n",
+    "herosms",
+    "telegram",
+    "airtable",
+    "open-teleset"
+  ],
+  "license": "ISC"
+}
