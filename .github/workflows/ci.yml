@@ -1,0 +1,23 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install registration service dependencies
+        run: npm ci --prefix services/registration
+      - name: Build and structurally validate the workflow
+        run: npm run validate
+      - name: Run workflow E2E against mocks
+        run: npm run test:e2e
+      - name: Run registration service tests
+        run: npm run test:service

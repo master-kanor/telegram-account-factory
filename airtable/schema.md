@@ -1,6 +1,9 @@
 # Airtable schema
 
-Create both tables in one base. `AIRTABLE_BASE_ID` is the part after `app` in the base URL. The workflow sends `typecast: true`, so Airtable will create missing select options, but checkbox and number fields must be the right type to keep the data clean.
+Deployed base: `Telegram Account Factory` — `appdxEOggTZxLzRC1`
+(`Accounts` `tbl43Hk5nO6USkvkb`, `Failures` `tblVMnWQwbhVpJFcu`).
+
+To create it elsewhere, make both tables in one base. `AIRTABLE_BASE_ID` is the part after `app` in the base URL. The workflow sends `typecast: true`, so Airtable will create missing select options, but checkbox and number fields must be the right type to keep the data clean. In the deployed base `Status`, `Stage`, `Source` and `Phone` are single-line text; convert them to single select later if you want colour-coded stages.
 
 ## Table `Accounts` (`AIRTABLE_ACCOUNTS_TABLE`)
 

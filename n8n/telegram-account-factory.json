@@ -3,7 +3,7 @@
   "nodes": [
     {
       "parameters": {},
-      "id": "60f8f328-3479-4ca7-b728-a2c3e4be4ff6",
+      "id": "159dbb0b-aa2a-4c89-91cb-2b595b0c8455",
       "name": "Manual Trigger",
       "type": "n8n-nodes-base.manualTrigger",
       "typeVersion": 1,
@@ -23,7 +23,7 @@
           ]
         }
       },
-      "id": "a43894ea-8467-4628-9a0b-75f3f9404c5d",
+      "id": "35997402-7bc6-4596-9986-714023a1f72f",
       "name": "Schedule Trigger",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
@@ -36,7 +36,7 @@
       "parameters": {
         "jsCode": "const env = (name, fallback) => {\n  const value = $env[name];\n  return value === undefined || value === null || value === '' ? fallback : value;\n};\n\nconst heroSmsApiKey = env('HEROSMS_API_KEY', '');\nif (!heroSmsApiKey) throw new Error('HEROSMS_API_KEY is required');\n\nconst airtableBaseId = env('AIRTABLE_BASE_ID', '');\nif (!airtableBaseId) throw new Error('AIRTABLE_BASE_ID is required');\n\nreturn [{\n  json: {\n    service: 'tg',\n    maxPrice: Number(env('HEROSMS_MAX_PRICE', '0.5')),\n    maxOtpAttempts: Number(env('MAX_OTP_ATTEMPTS', '36')),\n    otpPollSeconds: Number(env('OTP_POLL_SECONDS', '10')),\n    maxRegistrationsPerRun: Number(env('MAX_REGISTRATIONS_PER_RUN', '1')),\n    heroSmsBaseUrl: String(env('HEROSMS_BASE_URL', 'https://hero-sms.com/api/v1')).replace(/\\/+$/, ''),\n    registrationServiceUrl: String(env('REGISTRATION_SERVICE_URL', 'http://127.0.0.1:8787')).replace(/\\/+$/, ''),\n    openTelesetBaseUrl: String(env('OPEN_TELESET_BASE_URL', 'https://open-teleset.site')).replace(/\\/+$/, ''),\n    airtableBaseUrl: String(env('AIRTABLE_BASE_URL', 'https://api.airtable.com/v0')).replace(/\\/+$/, ''),\n    airtableBaseId,\n    airtableAccountsTable: env('AIRTABLE_ACCOUNTS_TABLE', 'Accounts'),\n    airtableFailuresTable: env('AIRTABLE_FAILURES_TABLE', 'Failures'),\n    runStartedAt: new Date().toISOString()\n  }\n}];"
       },
-      "id": "1a4a7f8a-df15-4f75-8bf4-018b9f1bfff6",
+      "id": "e8d1b387-61e1-47a0-8c70-95542409a9ea",
       "name": "Config",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -72,7 +72,7 @@
           }
         }
       },
-      "id": "5182b2e1-9ad0-41c0-9646-6a58de5433a4",
+      "id": "a7dda4c8-227c-4a6f-bb3b-36c1803d2fa4",
       "name": "HeroSMS Offers",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -88,7 +88,7 @@
       "parameters": {
         "jsCode": "const config = $('Config').first().json;\nconst payload = $input.first().json || {};\nconst service = payload && payload.data && payload.data[config.service] ? payload.data[config.service] : {};\n\nconst offers = Object.entries(service)\n  .map(([countryId, offer]) => {\n    const price = Number(offer && offer.prices ? (offer.prices.default !== undefined ? offer.prices.default : offer.prices.retail) : NaN);\n    const min = Number(offer && offer.prices ? offer.prices.min : NaN);\n    const total = Number(offer && offer.counts ? offer.counts.total : 0);\n    return { countryId: Number(countryId), price, min, total };\n  })\n  .filter((offer) => Number.isFinite(offer.price) && offer.price > 0 && offer.total > 0 && offer.price <= config.maxPrice)\n  .sort((a, b) => a.price - b.price || b.total - a.total);\n\nif (!offers.length) {\n  const cheapest = Object.entries(service)\n    .map(([countryId, offer]) => ({\n      countryId: Number(countryId),\n      price: Number(offer && offer.prices ? (offer.prices.default !== undefined ? offer.prices.default : offer.prices.retail) : NaN),\n      total: Number(offer && offer.counts ? offer.counts.total : 0)\n    }))\n    .filter((offer) => Number.isFinite(offer.price) && offer.total > 0)\n    .sort((a, b) => a.price - b.price)[0];\n  throw new Error('No Telegram offer at or below ' + config.maxPrice + ' USD' + (cheapest ? '; cheapest available is ' + cheapest.price + ' USD in country ' + cheapest.countryId : ''));\n}\n\nreturn [{ json: { ...config, offer: offers[0] } }];"
       },
-      "id": "ed1c92a4-cb2e-4aa7-a7b5-2a24e501091a",
+      "id": "e11b1366-e95b-4147-8b4f-9ac488166bc6",
       "name": "Pick Cheapest Offer",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -132,7 +132,7 @@
           }
         }
       },
-      "id": "ffe24cf2-9966-41e4-b710-4af60b0d99a6",
+      "id": "8576b3a3-4d21-4a8b-8923-c9e8c3318d45",
       "name": "HeroSMS Buy",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -146,7 +146,7 @@
       "parameters": {
         "jsCode": "const config = $('Config').first().json;\nconst response = $input.first().json || {};\nconst activation = response && Array.isArray(response.data) ? response.data[0] : null;\nif (!activation) throw new Error('HeroSMS did not return an activation');\n\nconst rawPhone = String(activation.phone || '');\nconst phone = rawPhone.startsWith('+') ? rawPhone : '+' + rawPhone;\n\nreturn [{\n  json: {\n    ...config,\n    activation,\n    phone_e164: phone,\n    attempt: 0,\n    otp: null\n  }\n}];"
       },
-      "id": "cfe2a9a6-4471-4744-9872-5ed63bd1070b",
+      "id": "c6a987b5-a4c6-4080-83b8-682b8344dd6e",
       "name": "Normalize Purchase",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -160,7 +160,7 @@
       "parameters": {
         "jsCode": "const firstNames = [\n  'Aiden', 'Amara', 'Anika', 'Aria', 'Caleb', 'Camille', 'Chloe', 'Daniel', 'Daria', 'Elena',\n  'Elias', 'Emma', 'Ethan', 'Farah', 'Gabriel', 'Hana', 'Harper', 'Iris', 'Isaac', 'Jade',\n  'Jonas', 'Julia', 'Kai', 'Kira', 'Layla', 'Leo', 'Lina', 'Lucas', 'Maya', 'Mila',\n  'Nadia', 'Noah', 'Nora', 'Omar', 'Owen', 'Priya', 'Ravi', 'Rosa', 'Ryan', 'Sara',\n  'Selim', 'Sofia', 'Tariq', 'Theo', 'Uma', 'Victor', 'Willow', 'Yara', 'Zane', 'Zoe'\n];\nconst lastNames = [\n  'Adams', 'Ali', 'Andersen', 'Bakker', 'Bello', 'Bennett', 'Carter', 'Chen', 'Costa', 'Diaz',\n  'Dubois', 'Evans', 'Fischer', 'Garcia', 'Haddad', 'Hansen', 'Ivanov', 'Jensen', 'Kim', 'Kumar',\n  'Larsen', 'Lee', 'Martins', 'Meyer', 'Moreau', 'Nakamura', 'Novak', 'Okafor', 'Patel', 'Rossi',\n  'Sato', 'Silva', 'Singh', 'Sokolov', 'Tanaka', 'Torres', 'Varga', 'Walsh', 'Weber', 'Yilmaz'\n];\n\nconst pick = (list) => list[Math.floor(Math.random() * list.length)];\nconst firstName = pick(firstNames);\nconst lastName = pick(lastNames);\n\nconst base = (firstName + lastName)\n  .toLowerCase()\n  .replace(/[^a-z0-9]/g, '')\n  .slice(0, 18);\nconst suffix = String(Math.floor(1000 + Math.random() * 9000));\nconst username = (base + suffix).slice(0, 32);\nconst candidates = [\n  username,\n  (base.slice(0, 14) + 'tg' + suffix).slice(0, 32),\n  (base.slice(0, 10) + String(Math.floor(10000 + Math.random() * 89999))).slice(0, 32)\n];\n\nreturn [{\n  json: {\n    ...$input.first().json,\n    first_name: firstName,\n    last_name: lastName,\n    username,\n    username_candidates: [...new Set(candidates)]\n  }\n}];"
       },
-      "id": "cb33a5de-6548-47b2-a12c-e5fcf345ecc9",
+      "id": "0b90adb1-238b-45c8-b6b5-873db175553e",
       "name": "Generate Identity",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -203,7 +203,7 @@
           }
         }
       },
-      "id": "a88876a7-68bb-4f95-baae-b5daa344f0d3",
+      "id": "73bbb3b5-ff58-406b-a643-0dc4bceffdd6",
       "name": "Telegram Start",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -217,7 +217,7 @@
       "parameters": {
         "jsCode": "const base = $('Generate Identity').first().json;\nconst started = $input.first().json || {};\nif (!started.registrationId) throw new Error('Registration service did not return a registration_id');\n\nreturn [{\n  json: {\n    ...base,\n    registration_id: started.registrationId,\n    code_type: started.codeType || 'sms',\n    attempt: 0,\n    otp: null\n  }\n}];"
       },
-      "id": "c97934ff-2371-453e-ab22-5cdc0b0ae554",
+      "id": "7082f99a-b2a1-4827-9a73-ea413deaf2ef",
       "name": "Prepare OTP Loop",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -232,7 +232,7 @@
         "amount": "={{ $json.otpPollSeconds }}",
         "unit": "seconds"
       },
-      "id": "ee642045-6bcc-4ed2-94e6-9094a1a164b4",
+      "id": "c315c641-b3f3-430c-8b68-ec6d8970bf15",
       "name": "Wait for OTP",
       "type": "n8n-nodes-base.wait",
       "typeVersion": 1.1,
@@ -240,7 +240,7 @@
         1060,
         90
       ],
-      "webhookId": "1a999af2-2415-4aea-b4f1-11942ba8dc16"
+      "webhookId": "5a49849b-0810-46a0-8f3e-96a32e8330f7"
     },
     {
       "parameters": {
@@ -269,7 +269,7 @@
           }
         }
       },
-      "id": "b94fa59f-24bd-4762-9e0b-0e8c230371f3",
+      "id": "8b2b0e19-41c1-47cb-8af5-4d3d9da0c46b",
       "name": "HeroSMS OTP",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -284,7 +284,7 @@
       "parameters": {
         "jsCode": "const config = $('Config').first().json;\nconst previous = $('Wait for OTP').first().json;\nconst response = $input.first().json || {};\nconst sms = response && response.data ? response.data : null;\nconst otp = sms && sms.smsCode ? String(sms.smsCode) : null;\nconst attempt = Number(previous.attempt || 0) + 1;\nconst timeout = !otp && attempt >= config.maxOtpAttempts;\n\nreturn [{\n  json: {\n    ...previous,\n    otp,\n    otp_text: sms && sms.smsText ? sms.smsText : '',\n    attempt,\n    otp_attempt: attempt,\n    otp_timeout: timeout\n  }\n}];"
       },
-      "id": "e91d5af7-1a8f-4580-90a3-af338b8f0898",
+      "id": "2e3d0351-744f-43f7-aa28-92032011a778",
       "name": "Check OTP",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -304,7 +304,7 @@
           },
           "conditions": [
             {
-              "id": "a7c2b0e0-a7d5-4f38-af9a-8b1a9a36f209",
+              "id": "baabc038-b104-4390-8abe-f3e4cff810af",
               "leftValue": "={{ $json.otp }}",
               "rightValue": "",
               "operator": {
@@ -318,7 +318,7 @@
         },
         "options": {}
       },
-      "id": "ef7d3078-5a0f-4991-8604-703c0a36efcc",
+      "id": "1aef4a52-96cc-4b6a-8841-23dc3527f06e",
       "name": "OTP Received?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
@@ -338,7 +338,7 @@
           },
           "conditions": [
             {
-              "id": "f52aeb27-0a18-4527-b8af-8d44ac9a375d",
+              "id": "356db026-c058-4fae-8e1e-b8559417ff8c",
               "leftValue": "={{ $json.otp_attempt }}",
               "rightValue": "={{ $json.maxOtpAttempts }}",
               "operator": {
@@ -351,7 +351,7 @@
         },
         "options": {}
       },
-      "id": "13e2f38b-14df-4f52-9f7f-57cd1311928d",
+      "id": "50c9c433-8ce0-467a-8b95-cf3f5b179fe3",
       "name": "Attempts Left?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
@@ -394,7 +394,7 @@
           }
         }
       },
-      "id": "d94c49b9-45d8-4b9e-b656-8bf29148da70",
+      "id": "d4aeab07-eec8-405e-9a8a-bf16b9bb0310",
       "name": "Telegram Complete",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -415,7 +415,7 @@
           },
           "conditions": [
             {
-              "id": "f58eaeea-0766-4590-b849-246f23d732e8",
+              "id": "36ab8971-948b-4c77-9e77-ec6797352be0",
               "leftValue": "={{ $json.success }}",
               "rightValue": true,
               "operator": {
@@ -429,7 +429,7 @@
         },
         "options": {}
       },
-      "id": "b334e430-717d-4881-ad6b-ec394ae8dda8",
+      "id": "e4325899-1684-4049-96b7-69b2f4a47b6c",
       "name": "Registration Success?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
@@ -469,7 +469,7 @@
           }
         }
       },
-      "id": "e7e5072b-5498-4f76-b696-061866da55a4",
+      "id": "79f74801-9750-4094-8d94-2954c56df389",
       "name": "HeroSMS Finish",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -516,7 +516,7 @@
           }
         }
       },
-      "id": "ea6fe2da-5fab-48d0-8aa7-6cd533ad748a",
+      "id": "45ce3b3c-d6b1-4800-af2e-f54c6d36fc51",
       "name": "Open-Teleset Import",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -533,7 +533,7 @@
       "parameters": {
         "jsCode": "const config = $('Config').first().json;\nconst activation = $('Normalize Purchase').first().json.activation;\nconst identity = $('Generate Identity').first().json;\nconst registration = $('Telegram Complete').first().json;\nconst importResponse = $input.first().json || {};\nconst importFailed = Boolean(importResponse.error) || importResponse.success === false || importResponse.ok === false;\nconst imported = !importFailed;\n\nfunction errorMessage(value) {\n  if (!value) return '';\n  const err = value.error ? value.error : value;\n  const body = err.response && err.response.body ? err.response.body : null;\n  const text = body && (body.detail || body.error) ? (body.detail || body.error) : (err.message || err.description || err.detail);\n  return String(text || JSON.stringify(err)).slice(0, 900);\n}\n\nconst fields = {\n  'Phone': identity.phone_e164,\n  'Telegram ID': String(registration.user && registration.user.id ? registration.user.id : ''),\n  'First Name': (registration.user && registration.user.first_name) || identity.first_name,\n  'Last Name': (registration.user && registration.user.last_name) || identity.last_name,\n  'Username': registration.username ? '@' + registration.username : '',\n  'Status': imported ? 'active' : 'registered_needs_import',\n  'Open-Teleset Imported': imported,\n  'Is New Account': Boolean(registration.isNewAccount),\n  'Session Length': registration.sessionString ? registration.sessionString.length : 0,\n  'Activation ID': activation.id,\n  'Country ID': activation.country,\n  'Cost': activation.price,\n  'Created At': new Date().toISOString(),\n  'Source': 'herosms'\n};\n\nif (!imported) fields['Import Error'] = errorMessage(importResponse);\n\nreturn [{ json: { fields } }];"
       },
-      "id": "08053957-4c59-4cb8-ba11-b2c49dfb5cde",
+      "id": "002d850c-8d42-4b70-b9b8-6e25d0f94455",
       "name": "Build Account Record",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -576,7 +576,7 @@
           }
         }
       },
-      "id": "35c67c31-8292-4683-8a21-783d40605e0d",
+      "id": "275b007f-4a72-4d8f-bb2c-9d0f53d117c9",
       "name": "Airtable Save Account",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -590,7 +590,7 @@
     },
     {
       "parameters": {},
-      "id": "74e7f986-6906-4725-a1c9-06b449f7a283",
+      "id": "4d20b4e6-7e34-4c0a-82f5-f428e8c53100",
       "name": "Done",
       "type": "n8n-nodes-base.noOp",
       "typeVersion": 1,
@@ -621,7 +621,7 @@
           "timeout": 30000
         }
       },
-      "id": "070ca5d5-9e5b-4182-a556-12b3b8bcfedf",
+      "id": "baa09efc-02b1-48fc-ad25-ca626c18a0fa",
       "name": "Cancel Activation",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -636,7 +636,7 @@
     },
     {
       "parameters": {},
-      "id": "f3bd4ced-8340-42ee-8788-3ff553f6743c",
+      "id": "2e4055df-ff72-4054-b5ab-054cdb477be1",
       "name": "Activation Cancelled",
       "type": "n8n-nodes-base.noOp",
       "typeVersion": 1,
@@ -649,7 +649,7 @@
       "parameters": {
         "jsCode": "function safeRef(name) {\n  try {\n    return $(name).first().json;\n  } catch (error) {\n    return null;\n  }\n}\n\nfunction errorMessage(value) {\n  if (!value) return 'Unknown error';\n  const err = value.error ? value.error : value;\n  const body = err.response && err.response.body ? err.response.body : null;\n  const text = body && (body.detail || body.error) ? (body.detail || body.error) : (err.message || err.description || err.detail || (typeof err === 'string' ? err : JSON.stringify(err)));\n  return String(text).slice(0, 900);\n}\n\nconst current = $input.first().json || {};\nconst activationWrapper = safeRef('Normalize Purchase');\nconst activation = activationWrapper ? activationWrapper.activation : null;\nconst identity = safeRef('Generate Identity');\nconst stage = 'start_failed';\nconst message = errorMessage(current);\n\nconst fields = {\n  'Stage': stage,\n  'Error': message,\n  'Created At': new Date().toISOString(),\n  'Source': 'herosms'\n};\n\nif (identity && identity.phone_e164) fields['Phone'] = identity.phone_e164;\nif (activation && activation.id !== undefined) fields['Activation ID'] = activation.id;\nif (activation && activation.price !== undefined) fields['Cost'] = activation.price;\n\nreturn [{ json: { fields } }];"
       },
-      "id": "17751f04-ef36-4146-9804-735f3fc3397a",
+      "id": "a060fa80-28b8-46e4-a64c-40c21acc9748",
       "name": "Build Start Failure",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -662,7 +662,7 @@
       "parameters": {
         "jsCode": "function safeRef(name) {\n  try {\n    return $(name).first().json;\n  } catch (error) {\n    return null;\n  }\n}\n\nfunction errorMessage(value) {\n  if (!value) return 'Unknown error';\n  const err = value.error ? value.error : value;\n  const body = err.response && err.response.body ? err.response.body : null;\n  const text = body && (body.detail || body.error) ? (body.detail || body.error) : (err.message || err.description || err.detail || (typeof err === 'string' ? err : JSON.stringify(err)));\n  return String(text).slice(0, 900);\n}\n\nconst current = $input.first().json || {};\nconst activationWrapper = safeRef('Normalize Purchase');\nconst activation = activationWrapper ? activationWrapper.activation : null;\nconst identity = safeRef('Generate Identity');\nconst stage = 'otp_timeout';\nconst message = 'No OTP received after ' + $('Config').first().json.maxOtpAttempts + ' attempts';\n\nconst fields = {\n  'Stage': stage,\n  'Error': message,\n  'Created At': new Date().toISOString(),\n  'Source': 'herosms'\n};\n\nif (identity && identity.phone_e164) fields['Phone'] = identity.phone_e164;\nif (activation && activation.id !== undefined) fields['Activation ID'] = activation.id;\nif (activation && activation.price !== undefined) fields['Cost'] = activation.price;\n\nreturn [{ json: { fields } }];"
       },
-      "id": "38147fd2-34f1-4f91-8b7d-68ddf551cb8e",
+      "id": "f5965c2a-befd-4433-a7a2-4be528e2da46",
       "name": "Build Timeout Failure",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -675,7 +675,7 @@
       "parameters": {
         "jsCode": "function safeRef(name) {\n  try {\n    return $(name).first().json;\n  } catch (error) {\n    return null;\n  }\n}\n\nfunction errorMessage(value) {\n  if (!value) return 'Unknown error';\n  const err = value.error ? value.error : value;\n  const body = err.response && err.response.body ? err.response.body : null;\n  const text = body && (body.detail || body.error) ? (body.detail || body.error) : (err.message || err.description || err.detail || (typeof err === 'string' ? err : JSON.stringify(err)));\n  return String(text).slice(0, 900);\n}\n\nconst current = $input.first().json || {};\nconst activationWrapper = safeRef('Normalize Purchase');\nconst activation = activationWrapper ? activationWrapper.activation : null;\nconst identity = safeRef('Generate Identity');\nconst stage = current.needs2fa ? '2fa_required' : 'complete_failed';\nconst message = current.needs2fa ? 'Telegram requested a two-factor password; the activation was cancelled' : errorMessage(current);\n\nconst fields = {\n  'Stage': stage,\n  'Error': message,\n  'Created At': new Date().toISOString(),\n  'Source': 'herosms'\n};\n\nif (identity && identity.phone_e164) fields['Phone'] = identity.phone_e164;\nif (activation && activation.id !== undefined) fields['Activation ID'] = activation.id;\nif (activation && activation.price !== undefined) fields['Cost'] = activation.price;\n\nreturn [{ json: { fields } }];"
       },
-      "id": "56759eaf-b911-479b-ac54-b47ff015a8cc",
+      "id": "00c8f81c-6c85-492f-ae92-158e996bcce1",
       "name": "Build Complete Failure",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -688,7 +688,7 @@
       "parameters": {
         "jsCode": "function errorMessage(value) {\n  if (!value) return 'Unknown error';\n  const err = value.error ? value.error : value;\n  const body = err.response && err.response.body ? err.response.body : null;\n  const text = body && (body.detail || body.error) ? (body.detail || body.error) : (err.message || err.description || err.detail || (typeof err === 'string' ? err : JSON.stringify(err)));\n  return String(text).slice(0, 900);\n}\nreturn [{\n  json: {\n    fields: {\n      'Stage': 'buy_failed',\n      'Error': errorMessage($input.first().json),\n      'Created At': new Date().toISOString(),\n      'Source': 'herosms'\n    }\n  }\n}];"
       },
-      "id": "950c0837-1427-4352-ab6e-368084943ddc",
+      "id": "69eefea3-20ff-4966-9e04-a083c33aec07",
       "name": "Build Buy Failure",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -701,7 +701,7 @@
       "parameters": {
         "jsCode": "function errorMessage(value) {\n  if (!value) return 'Unknown error';\n  const err = value.error ? value.error : value;\n  return String(err.message || err.description || err.detail || (typeof err === 'string' ? err : JSON.stringify(err))).slice(0, 900);\n}\nreturn [{\n  json: {\n    fields: {\n      'Stage': 'no_offer',\n      'Error': errorMessage($input.first().json),\n      'Created At': new Date().toISOString(),\n      'Source': 'herosms'\n    }\n  }\n}];"
       },
-      "id": "8517b32f-06a1-4a1e-917e-6908d2d57b2c",
+      "id": "5894a33b-77a5-43b4-8239-1f6dd46ec16f",
       "name": "Build No Offer Failure",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -739,7 +739,7 @@
           "timeout": 30000
         }
       },
-      "id": "c2845cf9-aee8-4829-ac30-1465f383f029",
+      "id": "f463a401-40a6-4251-aa62-ad915f7ec6e3",
       "name": "Airtable Save Failure",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -754,7 +754,7 @@
     },
     {
       "parameters": {},
-      "id": "da6a2b56-b086-4793-89cf-17ad46df392e",
+      "id": "091dac68-2a89-47ee-989b-3ce16efd974f",
       "name": "Failure Logged",
       "type": "n8n-nodes-base.noOp",
       "typeVersion": 1,
@@ -770,7 +770,7 @@
         "height": 380,
         "color": 4
       },
-      "id": "837c0510-062c-4c50-9084-77c26fcbfec8",
+      "id": "f5dd8fd3-7ac4-4549-a6f4-d4c657a15e8d",
       "name": "Setup Notes",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
@@ -786,7 +786,7 @@
         "height": 260,
         "color": 3
       },
-      "id": "24f4f76a-5b80-45ad-96a2-26970f396548",
+      "id": "bfb15018-a5c3-4d9d-a84d-4a43ab31a4d4",
       "name": "Failure paths",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,

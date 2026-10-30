@@ -24,7 +24,7 @@ Failure paths write to Airtable `Failures` and cancel/refund the HeroSMS activat
 | Path | Purpose |
 | --- | --- |
 | `n8n/telegram-account-factory.cloud.sdk.ts` | **Live n8n Cloud workflow source** (34 nodes, uses `$vars`) |
-| `n8n/telegram-account-factory.json` | Generated self-hosted workflow (34 nodes, uses `$env`) |
+| `n8n/telegram-account-factory.json` | Generated self-hosted workflow (33 nodes, uses `$env`) |
 | `scripts/build-workflow.mjs` | Builds the self-hosted workflow JSON; edit here, not in the UI |
 | `scripts/validate-workflow.mjs` | Structural checks: node types, connections, error outputs, env vars |
 | `scripts/e2e-local.mjs` | Executes the workflow JSON against local mocks |
