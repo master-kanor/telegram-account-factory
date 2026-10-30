@@ -1012,5 +1012,19 @@ export default workflow('telegram-account-factory', 'Telegram account factory (H
       ),
   )
   .add(scheduleTrigger)
-  .to(configNode);
+  .to(configNode)
+  .group(
+    'open-teleset import',
+    [finishActivation, openTelesetImport, openTelesetHexImport, buildAccountRecord, saveAccount, done],
+    {
+      description:
+        'Imports the session into open-teleset (Telethon string first, hex-key fallback), then writes the account row to Airtable.',
+    },
+  )
+  .group('Failure refund', [saveActivationFailure, cancelActivation, activationCancelled], {
+    description: 'Writes the failure row, then cancels the HeroSMS activation so the number is refunded.',
+  })
+  .group('Failure log', [saveFailure, failureLogged], {
+    description: 'Logs pre-purchase failures (no offer at the price cap, purchase rejected) to the Failures table.',
+  });
 
