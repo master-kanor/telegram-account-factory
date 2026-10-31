@@ -63,8 +63,7 @@ return [{
 const tokenGuardCode = `
 const expected = (() => {
   const fromVars = typeof $vars === 'undefined' || !$vars ? '' : ($vars.AUTOMATION_WEBHOOK_TOKEN || '');
-  const fromEnv = typeof $env === 'undefined' ? '' : ($env.AUTOMATION_WEBHOOK_TOKEN || '');
-  return String(fromVars || fromEnv || '');
+  return String(fromVars || '');
 })();
 
 if (!expected) {

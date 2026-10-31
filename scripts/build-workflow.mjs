@@ -101,30 +101,43 @@ function connect(from, to, outputIndex = 0) {
 
 const heroHeaders = {
   parameters: [
-    { name: 'Authorization', value: '=ApiKey {{ $env.HEROSMS_API_KEY }}' },
+    { name: 'Authorization', value: '=ApiKey {{ $vars.HEROSMS_API_KEY }}' },
     { name: 'Accept', value: 'application/json' },
   ],
 };
 
 const jsonHeaders = {
   parameters: [
-    { name: 'Authorization', value: '=ApiKey {{ $env.HEROSMS_API_KEY }}' },
+    { name: 'Authorization', value: '=ApiKey {{ $vars.HEROSMS_API_KEY }}' },
     { name: 'Content-Type', value: 'application/json' },
     { name: 'Accept', value: 'application/json' },
   ],
 };
 
 const configCode = `
-const env = (name, fallback) => {
-  const value = $env[name];
+const vars = typeof $vars === 'undefined' ? {} : $vars;
+const read = (name, fallback) => {
+  const value = vars[name];
   return value === undefined || value === null || value === '' ? fallback : value;
 };
+const trimSlash = (value) => {
+  let text = String(value);
+  while (text.endsWith('/')) text = text.slice(0, -1);
+  return text;
+};
 
-const heroSmsApiKey = env('HEROSMS_API_KEY', '');
-if (!heroSmsApiKey) throw new Error('HEROSMS_API_KEY is required');
-
-const airtableBaseId = env('AIRTABLE_BASE_ID', '');
-if (!airtableBaseId) throw new Error('AIRTABLE_BASE_ID is required');
+const required = [
+  'HEROSMS_API_KEY',
+  'REGISTRATION_SERVICE_URL',
+  'REGISTRATION_AUTH_TOKEN',
+  'OPEN_TELESET_API_KEY',
+  'AIRTABLE_TOKEN',
+  'AIRTABLE_BASE_ID'
+];
+const missing = required.filter((name) => !read(name, ''));
+if (missing.length) {
+  throw new Error('Missing n8n variables: ' + missing.join(', ') + '. Add them in Settings > Variables, then run again.');
+}
 
 // The Automation Webhook feeds overrides through the token guard; manual and
 // scheduled runs hand Config an empty item.
@@ -143,17 +156,16 @@ const overrideAttempts = hasValue(incoming.otp_attempts) ? Number(incoming.otp_a
 return [{
   json: {
     service: 'tg',
-    maxPrice: Number.isFinite(overridePrice) ? overridePrice : Number(env('HEROSMS_MAX_PRICE', '0.5')),
-    maxOtpAttempts: Number.isFinite(overrideAttempts) ? Math.floor(overrideAttempts) : Number(env('MAX_OTP_ATTEMPTS', '36')),
-    otpPollSeconds: Number(env('OTP_POLL_SECONDS', '10')),
-    maxRegistrationsPerRun: Number(env('MAX_REGISTRATIONS_PER_RUN', '1')),
-    heroSmsBaseUrl: String(env('HEROSMS_BASE_URL', 'https://hero-sms.com/api/v1')).replace(/\\/+$/, ''),
-    registrationServiceUrl: String(env('REGISTRATION_SERVICE_URL', 'http://127.0.0.1:8787')).replace(/\\/+$/, ''),
-    openTelesetBaseUrl: String(env('OPEN_TELESET_BASE_URL', 'https://open-teleset.site')).replace(/\\/+$/, ''),
-    airtableBaseUrl: String(env('AIRTABLE_BASE_URL', 'https://api.airtable.com/v0')).replace(/\\/+$/, ''),
-    airtableBaseId,
-    airtableAccountsTable: env('AIRTABLE_ACCOUNTS_TABLE', 'Accounts'),
-    airtableFailuresTable: env('AIRTABLE_FAILURES_TABLE', 'Failures'),
+    maxPrice: Number.isFinite(overridePrice) ? overridePrice : Number(read('HEROSMS_MAX_PRICE', '0.5')),
+    maxOtpAttempts: Number.isFinite(overrideAttempts) ? Math.floor(overrideAttempts) : Number(read('MAX_OTP_ATTEMPTS', '36')),
+    otpPollSeconds: Number(read('OTP_POLL_SECONDS', '10')),
+    heroSmsBaseUrl: trimSlash(read('HEROSMS_BASE_URL', 'https://hero-sms.com/api/v1')),
+    registrationServiceUrl: trimSlash(read('REGISTRATION_SERVICE_URL', '')),
+    openTelesetBaseUrl: trimSlash(read('OPEN_TELESET_BASE_URL', 'https://open-teleset.site')),
+    airtableBaseUrl: trimSlash(read('AIRTABLE_BASE_URL', 'https://api.airtable.com/v0')),
+    airtableBaseId: read('AIRTABLE_BASE_ID', ''),
+    airtableAccountsTable: read('AIRTABLE_ACCOUNTS_TABLE', 'Accounts'),
+    airtableFailuresTable: read('AIRTABLE_FAILURES_TABLE', 'Failures'),
     triggerSource: incoming.source || 'manual-or-schedule',
     runId: incoming.run_id || null,
     requestedBy: incoming.requested_by || null,
@@ -165,12 +177,11 @@ return [{
 const tokenGuardCode = `
 const expected = (() => {
   const fromVars = typeof $vars === 'undefined' || !$vars ? '' : ($vars.AUTOMATION_WEBHOOK_TOKEN || '');
-  const fromEnv = typeof $env === 'undefined' ? '' : ($env.AUTOMATION_WEBHOOK_TOKEN || '');
-  return String(fromVars || fromEnv || '');
+  return String(fromVars || '');
 })();
 
 if (!expected) {
-  throw new Error('AUTOMATION_WEBHOOK_TOKEN is not set. Add it to n8n Variables (cloud) or the server environment, then retry.');
+  throw new Error('AUTOMATION_WEBHOOK_TOKEN is not set. Add it in Settings > Variables, then retry.');
 }
 
 const incoming = $input.first().json || {};
@@ -534,7 +545,7 @@ http(
     sendHeaders: true,
     headerParameters: {
       parameters: [
-        { name: 'Authorization', value: "=Bearer {{ $env.REGISTRATION_AUTH_TOKEN || '' }}" },
+        { name: 'Authorization', value: "=Bearer {{ $vars.REGISTRATION_AUTH_TOKEN || '' }}" },
         { name: 'Content-Type', value: 'application/json' },
         { name: 'Accept', value: 'application/json' },
       ],
@@ -610,7 +621,7 @@ http(
     sendHeaders: true,
     headerParameters: {
       parameters: [
-        { name: 'Authorization', value: "=Bearer {{ $env.REGISTRATION_AUTH_TOKEN || '' }}" },
+        { name: 'Authorization', value: "=Bearer {{ $vars.REGISTRATION_AUTH_TOKEN || '' }}" },
         { name: 'Content-Type', value: 'application/json' },
         { name: 'Accept', value: 'application/json' },
       ],
@@ -659,7 +670,7 @@ http(
     sendHeaders: true,
     headerParameters: {
       parameters: [
-        { name: 'Authorization', value: "=Bearer {{ $env.OPEN_TELESET_API_KEY }}" },
+        { name: 'Authorization', value: "=Bearer {{ $vars.OPEN_TELESET_API_KEY }}" },
         { name: 'Content-Type', value: 'application/json' },
         { name: 'Accept', value: 'application/json' },
       ],
@@ -682,7 +693,7 @@ http(
     sendHeaders: true,
     headerParameters: {
       parameters: [
-        { name: 'Authorization', value: "=Bearer {{ $env.OPEN_TELESET_API_KEY }}" },
+        { name: 'Authorization', value: "=Bearer {{ $vars.OPEN_TELESET_API_KEY }}" },
         { name: 'Content-Type', value: 'application/json' },
         { name: 'Accept', value: 'application/json' },
       ],
@@ -704,11 +715,11 @@ http(
   {
     method: 'POST',
     url:
-      "={{ ($env.AIRTABLE_BASE_URL || 'https://api.airtable.com/v0') + '/' + $env.AIRTABLE_BASE_ID + '/' + encodeURIComponent($env.AIRTABLE_ACCOUNTS_TABLE || 'Accounts') }}",
+      "={{ ($vars.AIRTABLE_BASE_URL || 'https://api.airtable.com/v0') + '/' + $vars.AIRTABLE_BASE_ID + '/' + encodeURIComponent($vars.AIRTABLE_ACCOUNTS_TABLE || 'Accounts') }}",
     sendHeaders: true,
     headerParameters: {
       parameters: [
-        { name: 'Authorization', value: '=Bearer {{ $env.AIRTABLE_TOKEN }}' },
+        { name: 'Authorization', value: '=Bearer {{ $vars.AIRTABLE_TOKEN }}' },
         { name: 'Content-Type', value: 'application/json' },
         { name: 'Accept', value: 'application/json' },
       ],
@@ -774,11 +785,11 @@ http(
   {
     method: 'POST',
     url:
-      "={{ ($env.AIRTABLE_BASE_URL || 'https://api.airtable.com/v0') + '/' + $env.AIRTABLE_BASE_ID + '/' + encodeURIComponent($env.AIRTABLE_FAILURES_TABLE || 'Failures') }}",
+      "={{ ($vars.AIRTABLE_BASE_URL || 'https://api.airtable.com/v0') + '/' + $vars.AIRTABLE_BASE_ID + '/' + encodeURIComponent($vars.AIRTABLE_FAILURES_TABLE || 'Failures') }}",
     sendHeaders: true,
     headerParameters: {
       parameters: [
-        { name: 'Authorization', value: '=Bearer {{ $env.AIRTABLE_TOKEN }}' },
+        { name: 'Authorization', value: '=Bearer {{ $vars.AIRTABLE_TOKEN }}' },
         { name: 'Content-Type', value: 'application/json' },
         { name: 'Accept', value: 'application/json' },
       ],

@@ -64,6 +64,14 @@ Add `internal_port = 8080` to `fly.toml` if `fly launch` guessed a different por
 
 Keep the service at one replica.
 
+### Prebuilt image
+
+`publish-registration.yml` builds `ghcr.io/master-kanor/telegram-registration` on every change to `services/registration/**` and smoke-tests `/health` before pushing. The package is private by default, so Zeabur cannot pull it until you open the package settings and change visibility:
+
+<https://github.com/users/master-kanor/packages/container/telegram-registration/settings>
+
+Only publish this image if you are comfortable with the service code being public — a container image contains the source. To keep it private, build inside Zeabur from a Git service instead of pulling the image.
+
 ## Local tunnel (testing only)
 
 ```bash
