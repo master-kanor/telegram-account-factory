@@ -62,4 +62,6 @@ jobs:
           image: local://scout-local:${{ github.sha }}
           dockerhub-user: ${{ env.DOCKERHUB_USERNAME }}
           dockerhub-password: ${{ env.DOCKERHUB_TOKEN }}
+          only-severities: critical,high
+          exit-code: true
           summary: true
