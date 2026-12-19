@@ -1,0 +1,65 @@
+name: Docker Scout
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 9 * * *"
+
+permissions:
+  contents: read
+
+jobs:
+  scout:
+    name: Build and scan Docker image
+    runs-on: ubuntu-latest
+    env:
+      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Find a Dockerfile
+        id: target
+        shell: bash
+        run: |
+          dockerfile="$(find . -type f -name Dockerfile -not -path './.git/*' -print -quit)"
+          if [ -n "$dockerfile" ]; then
+            context="$(dirname "$dockerfile")"
+            printf 'dockerfile=%s\ncontext=%s\n' "$dockerfile" "$context" >> "$GITHUB_OUTPUT"
+            printf 'Found `%s` (build context `%s`).\n' "$dockerfile" "$context" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo 'No Dockerfile found; this repository has no container image to scan.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Set up Docker Buildx
+        if: steps.target.outputs.dockerfile != ''
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build local image
+        if: steps.target.outputs.dockerfile != ''
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ steps.target.outputs.context }}
+          file: ${{ steps.target.outputs.dockerfile }}
+          tags: scout-local:${{ github.sha }}
+          load: true
+
+      - name: Report missing Docker Hub credentials
+        if: steps.target.outputs.dockerfile != '' && (env.DOCKERHUB_USERNAME == '' || env.DOCKERHUB_TOKEN == '')
+        shell: bash
+        run: |
+          echo 'Docker Scout scan skipped: configure the `DOCKERHUB_USERNAME` Actions variable and `DOCKERHUB_TOKEN` Actions secret for this repository.' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Analyze vulnerabilities with Docker Scout
+        if: steps.target.outputs.dockerfile != '' && env.DOCKERHUB_USERNAME != '' && env.DOCKERHUB_TOKEN != ''
+        uses: docker/scout-action@v1
+        with:
+          command: cves
+          image: local://scout-local:${{ github.sha }}
+          dockerhub-user: ${{ env.DOCKERHUB_USERNAME }}
+          dockerhub-password: ${{ env.DOCKERHUB_TOKEN }}
+          summary: true
