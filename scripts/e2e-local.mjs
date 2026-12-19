@@ -26,8 +26,8 @@ function refFactory(outputs) {
 }
 
 function evalExpression(expression, item, env, outputs) {
-  const fn = new Function('$json', '$env', '$', 'encodeURIComponent', `return (${expression});`);
-  return fn(item.json || {}, env, refFactory(outputs), encodeURIComponent);
+  const fn = new Function('$json', '$env', '$vars', '$', 'encodeURIComponent', `return (${expression});`);
+  return fn(item.json || {}, env, env, refFactory(outputs), encodeURIComponent);
 }
 
 function evalValue(value, item, env, outputs) {
@@ -119,14 +119,14 @@ async function runWorkflow(env, { startNode = 'Manual Trigger', startItems = [{ 
     if (node.type === 'n8n-nodes-base.manualTrigger' || node.type === 'n8n-nodes-base.scheduleTrigger') {
       result = [items];
     } else if (node.type === 'n8n-nodes-base.code') {
-      const fn = new AsyncFunction('$input', '$', '$env', node.parameters.jsCode);
+      const fn = new AsyncFunction('$input', '$', '$env', '$vars', node.parameters.jsCode);
       const input = {
         first: () => items[0],
         all: () => items,
         item: items[0],
       };
       try {
-        const output = await fn(input, refFactory(outputs), env);
+        const output = await fn(input, refFactory(outputs), env, env);
         result = [output];
       } catch (error) {
         if (node.onError === 'continueErrorOutput') {
